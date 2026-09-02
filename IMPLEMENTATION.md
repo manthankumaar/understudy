@@ -1,0 +1,82 @@
+# Understudy — Implementation Plan
+
+## Role of this document
+Living checklist for the one-week take-home. Mark milestones complete only after typecheck/lint (and tests when present) pass.
+
+Package manager: **npm workspaces** (not pnpm).
+
+## Folder structure (target)
+
+```
+understudy/
+  apps/
+    web/                 # Next.js App Router — marketing + authenticated product
+    extension/           # Chrome MV3 extension (later phase)
+  packages/
+    domain/              # Domain models, contract validation, service interfaces
+    shared/              # Shared constants, formatting helpers
+    ui/                  # Design-system primitives + product components
+    automation-core/     # AutomationEngine interfaces + demo adapter (later)
+  mocks/                 # Fixtures for flows, runs, eval scenarios
+  evals/                 # Reliability suite fixtures (later)
+  public/                # Shared static assets if needed
+  decisions.md
+  README.md
+  IMPLEMENTATION.md
+```
+
+## Dependencies (web)
+
+- next, react, react-dom, typescript
+- tailwindcss, class-variance-authority, clsx, tailwind-merge
+- @radix-ui primitives via shadcn/ui
+- lucide-react
+- framer-motion (subtle only)
+- react-hook-form, zod, @hookform/resolvers
+- @tanstack/react-query
+- vitest, @testing-library/react, playwright (tests phase)
+- Demo auth: cookie/local session (no Clerk keys required for evaluators)
+
+## Major domain models
+
+- Flow, TrackedField, ExtractionContract, Run, RunStep
+- FlowStatus, RunStatus, StepStatus, ValueType, Freshness
+- Schedule, RecoveryProposal, ContractViolation
+- Repository interfaces: FlowRepository, RunRepository, UserRepository
+- Service interfaces: AutomationService, ScheduleService, TargetRecoveryService
+
+## Milestone A — Foundation → Dashboard
+
+- [x] Monorepo scaffold (npm workspaces)
+- [x] decisions.md (initial architecture decisions)
+- [x] packages/domain types + contract validation
+- [x] packages/shared + packages/ui tokens/components
+- [x] Demo repositories + fixtures
+- [x] Landing page
+- [x] Auth (sign-in / sign-up / demo workspace)
+- [x] Authenticated app shell
+- [x] Dashboard with polished demo data
+- [x] Typecheck + lint clean
+
+## Milestone B — Detail surfaces + demo portal
+
+- [x] Flow detail (overview / history / automation / settings)
+- [x] Run detail (timeline, recovery, quarantine actions)
+- [x] Onboarding
+- [x] Demo supplier portal + scenario params
+- [x] Typecheck + lint clean
+
+## Later milestones
+
+- Extension shell + recording UX
+- Demo replay engine wiring
+- Reliability page
+- Broader Vitest + Playwright coverage
+- Polish
+
+## Working rules
+
+1. Interface → demo adapter → later real adapter
+2. Prefer "I'm not sure" over silent wrong values
+3. No LLM / cloud scheduler / CAPTCHA in this phase
+4. Keep files small; keep domain logic out of presentational components

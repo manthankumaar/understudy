@@ -1,0 +1,23 @@
+{
+  "name": "understudy",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @understudy/web",
+    "build": "npm run build -w @understudy/web",
+    "lint": "npm run lint -w @understudy/web",
+    "typecheck": "npm run typecheck -w @understudy/web && npm run typecheck -w @understudy/domain && npm run typecheck -w @understudy/shared && npm run typecheck -w @understudy/ui",
+    "test": "npm run test -w @understudy/domain",
+    "test:e2e": "npm run test:e2e -w @understudy/web",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2",
+    "prettier-plugin-tailwindcss": "^0.6.14",
+    "typescript": "^5.9.2"
+  }
+}

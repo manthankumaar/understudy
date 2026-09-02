@@ -1,0 +1,17 @@
+node_modules
+.DS_Store
+dist
+.next
+.turbo
+coverage
+playwright-report
+test-results
+*.log
+.env
+.env.local
+.env*.local
+.vercel
+out
+build
+*.tsbuildinfo
+.pnpm-store
