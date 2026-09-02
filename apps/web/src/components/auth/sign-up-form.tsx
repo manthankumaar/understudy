@@ -11,17 +11,18 @@ import { useAuth } from "@/lib/auth/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { GoogleButton } from "@/components/auth/google-button";
 
 const schema = z.object({
   name: z.string().min(1, "Name is required"),
   email: z.email("Enter a valid email"),
-  password: z.string().min(6, "At least 6 characters"),
+  password: z.string().min(8, "At least 8 characters"),
 });
 
 type FormValues = z.infer<typeof schema>;
 
 export function SignUpForm() {
-  const { signUp, continueWithDemo, user, loading } = useAuth();
+  const { signUp, continueWithDemo, user, loading, demoEnabled } = useAuth();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
 
@@ -37,10 +38,14 @@ export function SignUpForm() {
   async function onSubmit(values: FormValues) {
     setError(null);
     try {
-      await signUp(values.name, values.email, values.password);
-      router.push("/dashboard");
-    } catch {
-      setError("Could not create account. Try the demo workspace instead.");
+      const result = await signUp(values.name, values.email, values.password);
+      if ("needsEmailConfirmation" in result) {
+        router.push(`/check-email?email=${encodeURIComponent(result.email)}`);
+        return;
+      }
+      window.location.assign("/dashboard"); // eslint-disable-line @next/next/no-location-assign-relative-destination -- auth cookie handoff
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create account.");
     }
   }
 
@@ -53,21 +58,26 @@ export function SignUpForm() {
         Start teaching your browser
       </h1>
       <p className="mt-2 text-sm text-ink-muted">
-        No email verification in demo mode — evaluators can jump straight in.
+        Create an account with email or continue with Google.
       </p>
 
-      <Button
-        type="button"
-        variant="secondary"
-        className="mt-8 w-full"
-        size="lg"
-        onClick={async () => {
-          await continueWithDemo();
-          router.push("/dashboard");
-        }}
-      >
-        Continue with demo workspace
-      </Button>
+      <div className="mt-8 space-y-3">
+        <GoogleButton next="/dashboard" label="Continue with Google" />
+        {demoEnabled ? (
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full"
+            size="lg"
+            onClick={async () => {
+              await continueWithDemo();
+              router.push("/dashboard");
+            }}
+          >
+            Continue with demo workspace
+          </Button>
+        ) : null}
+      </div>
 
       <div className="my-6 flex items-center gap-3 text-xs text-ink-subtle">
         <span className="h-px flex-1 bg-border" />
@@ -109,7 +119,10 @@ export function SignUpForm() {
           ) : null}
         </div>
         {error ? (
-          <p className="rounded-xl border border-status-quarantined/20 bg-status-quarantined-bg px-3 py-2 text-sm text-status-quarantined" role="alert">
+          <p
+            className="rounded-xl border border-status-quarantined/20 bg-status-quarantined-bg px-3 py-2 text-sm text-status-quarantined"
+            role="alert"
+          >
             {error}
           </p>
         ) : null}

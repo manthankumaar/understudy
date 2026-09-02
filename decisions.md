@@ -268,24 +268,24 @@ Migrations, RLS policies, and hosted backups for v0.
 
 ---
 
-## Decision 014: Auth choice — demo session first, Clerk-shaped later
+## Decision 014: Auth choice — Supabase Auth (email/password + Google)
 
 **Decision:**
-Ship intentional auth UI with email/password forms backed by a local demo session provider, plus a first-class **Continue with demo workspace** path. Keep an `AuthProvider` interface so Clerk (or Supabase Auth) can replace the adapter without rewriting pages.
+Use Supabase Auth with `@supabase/ssr` for production sessions: email/password, Google OAuth, password reset, and JWT-validated route protection via Next.js `proxy.ts` + `getClaims()`. Keep an optional `NEXT_PUBLIC_ENABLE_DEMO_AUTH` evaluator bypass. Do **not** introduce Auth0 — Supabase already unifies email and social providers under one session.
 
 **Alternatives:**
-- Clerk immediately (requires keys; email verification friction)
-- Supabase Auth immediately
-- No auth; public demo only
+- Auth0 as IdP + Supabase as database only
+- Clerk
+- Demo-only localStorage sessions
 
 **Reasoning:**
-Evaluators must not be blocked by email verification or missing API keys. Demo workspace maximizes setup velocity while auth pages still look production-ready.
+The project is already connected to a Supabase workspace via MCP. Supabase Auth provides secure cookie sessions, Google OAuth, and recovery flows without a second identity vendor. Auth0 would duplicate identity, add another credentials surface, and slow the take-home without improving the product thesis.
 
 **Tradeoffs:**
-Not real multi-tenant security yet; "forgot password" is simulated.
+Google provider still requires Client ID/Secret configuration in the Supabase dashboard and Google Cloud Console. Email confirmation depends on project Auth settings.
 
 **Cut:**
-OAuth providers, email verification, and org invites in week one.
+Auth0 / NextAuth dual-stack; enterprise SSO (SAML) for v0.
 
 ---
 

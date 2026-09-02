@@ -44,8 +44,11 @@ export interface TargetRecoveryService {
 
 export interface AuthService {
   signIn(email: string, password: string): Promise<UserProfile>;
-  signUp(name: string, email: string, password: string): Promise<UserProfile>;
+  signUp(name: string, email: string, password: string): Promise<UserProfile | { needsEmailConfirmation: true; email: string }>;
   signOut(): Promise<void>;
+  signInWithGoogle(redirectTo?: string): Promise<void>;
+  requestPasswordReset(email: string): Promise<void>;
+  updatePassword(password: string): Promise<void>;
   continueWithDemo(): Promise<UserProfile>;
   getSession(): Promise<UserProfile | null>;
 }

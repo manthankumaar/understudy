@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { APP_NAME } from "@understudy/shared";
 import { LayoutDashboard, Settings, Shield, FlaskConical } from "lucide-react";
 import { useAuth } from "@/lib/auth/auth-context";
@@ -20,15 +20,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading, signOut } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const redirected = useRef(false);
 
   useEffect(() => {
-    if (!loading && !user) router.replace("/sign-in");
-  }, [loading, user, router]);
+    if (loading || user || redirected.current) return;
+    redirected.current = true;
+    router.replace(`/sign-in?next=${encodeURIComponent(pathname || "/dashboard")}`);
+  }, [loading, user, router, pathname]);
 
-  if (loading || !user) {
+  if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center text-sm text-ink-muted">
         Loading workspace…
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-ink-muted">
+        Redirecting to sign in…
       </div>
     );
   }

@@ -8,71 +8,145 @@ import {
   useMemo,
   useState,
 } from "react";
+import type { User } from "@supabase/supabase-js";
 import type { UserProfile } from "@understudy/domain";
+import { createClient } from "@/lib/supabase/client";
+import { loadUserProfile } from "@/lib/auth/load-profile";
+import { supabaseAuthService } from "@/lib/auth/supabase-auth-service";
 import { demoAuthService } from "@/lib/auth/demo-auth-service";
+
+type SignUpResult = UserProfile | { needsEmailConfirmation: true; email: string };
 
 interface AuthContextValue {
   user: UserProfile | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<UserProfile>;
-  signUp: (name: string, email: string, password: string) => Promise<UserProfile>;
+  signUp: (name: string, email: string, password: string) => Promise<SignUpResult>;
   signOut: () => Promise<void>;
+  signInWithGoogle: (redirectTo?: string) => Promise<void>;
+  requestPasswordReset: (email: string) => Promise<void>;
+  updatePassword: (password: string) => Promise<void>;
   continueWithDemo: () => Promise<UserProfile>;
   refresh: () => Promise<void>;
+  demoEnabled: boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function profileFromAuthUser(user: User): UserProfile {
+  const meta = user.user_metadata ?? {};
+  return {
+    id: user.id,
+    email: user.email ?? "",
+    name:
+      (typeof meta.full_name === "string" && meta.full_name) ||
+      (typeof meta.name === "string" && meta.name) ||
+      user.email?.split("@")[0] ||
+      "User",
+    avatarUrl: typeof meta.avatar_url === "string" ? meta.avatar_url : undefined,
+    isDemo: false,
+    onboarded: true,
+    createdAt: user.created_at,
+  };
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const demoEnabled = process.env.NEXT_PUBLIC_ENABLE_DEMO_AUTH === "true";
 
   const refresh = useCallback(async () => {
-    const session = await demoAuthService.getSession();
+    const session = await supabaseAuthService.getSession();
     setUser(session);
   }, []);
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const session = await demoAuthService.getSession();
-        if (!cancelled) setUser(session);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
+    const supabase = createClient();
+
+    const timeout = window.setTimeout(() => {
+      if (!cancelled) setLoading(false);
+    }, 2500);
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      // IMPORTANT: defer async work. Awaiting inside this callback deadlocks
+      // signInWithPassword (Supabase auth lock).
+      window.setTimeout(() => {
+        if (cancelled) return;
+
+        if (event === "SIGNED_OUT" || !session?.user) {
+          void (async () => {
+            if (demoEnabled) {
+              const demo = await demoAuthService.getSession();
+              if (!cancelled) setUser(demo);
+            } else if (!cancelled) {
+              setUser(null);
+            }
+            if (!cancelled) setLoading(false);
+          })();
+          return;
+        }
+
+        setUser(profileFromAuthUser(session.user));
+        setLoading(false);
+
+        void loadUserProfile(session.user)
+          .then((profile) => {
+            if (!cancelled) setUser(profile);
+          })
+          .catch(() => undefined);
+      }, 0);
+    });
+
     return () => {
       cancelled = true;
+      window.clearTimeout(timeout);
+      subscription.unsubscribe();
     };
-  }, []);
+  }, [demoEnabled]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
       loading,
       refresh,
+      demoEnabled,
       async signIn(email, password) {
-        const next = await demoAuthService.signIn(email, password);
+        const next = await supabaseAuthService.signIn(email, password);
         setUser(next);
+        setLoading(false);
         return next;
       },
       async signUp(name, email, password) {
-        const next = await demoAuthService.signUp(name, email, password);
+        const next = await supabaseAuthService.signUp(name, email, password);
+        if ("needsEmailConfirmation" in next) return next;
         setUser(next);
+        setLoading(false);
         return next;
       },
       async signOut() {
-        await demoAuthService.signOut();
+        await supabaseAuthService.signOut();
         setUser(null);
       },
+      async signInWithGoogle(redirectTo) {
+        await supabaseAuthService.signInWithGoogle(redirectTo);
+      },
+      async requestPasswordReset(email) {
+        await supabaseAuthService.requestPasswordReset(email);
+      },
+      async updatePassword(password) {
+        await supabaseAuthService.updatePassword(password);
+      },
       async continueWithDemo() {
-        const next = await demoAuthService.continueWithDemo();
+        const next = await supabaseAuthService.continueWithDemo();
         setUser(next);
+        setLoading(false);
         return next;
       },
     }),
-    [user, loading, refresh],
+    [user, loading, refresh, demoEnabled],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

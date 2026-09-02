@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { GoogleButton } from "@/components/auth/google-button";
 
 const schema = z.object({
   email: z.email("Enter a valid email"),
@@ -20,23 +21,29 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>;
 
 export function SignInForm() {
-  const { signIn, continueWithDemo, user, loading } = useAuth();
+  const { signIn, continueWithDemo, user, loading, demoEnabled } = useAuth();
   const router = useRouter();
   const params = useSearchParams();
+  const nextPath = params.get("next") ?? "/dashboard";
+  const authError = params.get("error")
+    ? "Authentication failed. Please try again."
+    : null;
   const [error, setError] = useState<string | null>(null);
-  const [demoPending, setDemoPending] = useState(false);
+  const displayError = error ?? authError;
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { email: "", password: "" },
   });
+  const [demoPending, setDemoPending] = useState(false);
 
   useEffect(() => {
-    if (!loading && user) router.replace("/dashboard");
-  }, [loading, user, router]);
+    if (!loading && user && !user.isDemo) router.replace(nextPath);
+    if (!loading && user?.isDemo) router.replace("/dashboard");
+  }, [loading, user, router, nextPath]);
 
   useEffect(() => {
-    if (params.get("demo") === "1") {
+    if (params.get("demo") === "1" && demoEnabled) {
       void (async () => {
         setDemoPending(true);
         try {
@@ -47,15 +54,16 @@ export function SignInForm() {
         }
       })();
     }
-  }, [params, continueWithDemo, router]);
+  }, [params, continueWithDemo, router, demoEnabled]);
 
   async function onSubmit(values: FormValues) {
     setError(null);
     try {
       await signIn(values.email, values.password);
-      router.push("/dashboard");
-    } catch {
-      setError("Could not sign in. Try again or use the demo workspace.");
+      const target = nextPath.startsWith("/") ? nextPath : "/dashboard";
+      window.location.assign(target);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not sign in.");
     }
   }
 
@@ -65,8 +73,8 @@ export function SignInForm() {
     try {
       await continueWithDemo();
       router.push("/dashboard");
-    } catch {
-      setError("Demo workspace unavailable. Please retry.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Demo workspace unavailable.");
     } finally {
       setDemoPending(false);
     }
@@ -79,19 +87,24 @@ export function SignInForm() {
       </Link>
       <h1 className="mt-8 font-display text-3xl tracking-tight text-ink">Welcome back</h1>
       <p className="mt-2 text-sm text-ink-muted">
-        Sign in to review checks, quarantines, and run history.
+        Sign in with email or Google to access your checks.
       </p>
 
-      <Button
-        type="button"
-        variant="secondary"
-        className="mt-8 w-full"
-        size="lg"
-        onClick={onDemo}
-        disabled={demoPending}
-      >
-        {demoPending ? "Opening demo…" : "Continue with demo workspace"}
-      </Button>
+      <div className="mt-8 space-y-3">
+        <GoogleButton next={nextPath} />
+        {demoEnabled ? (
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full"
+            size="lg"
+            onClick={onDemo}
+            disabled={demoPending}
+          >
+            {demoPending ? "Opening demo…" : "Continue with demo workspace"}
+          </Button>
+        ) : null}
+      </div>
 
       <div className="my-6 flex items-center gap-3 text-xs text-ink-subtle">
         <span className="h-px flex-1 bg-border" />
@@ -112,7 +125,9 @@ export function SignInForm() {
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <Label htmlFor="password">Password</Label>
-            <span className="text-xs text-ink-subtle">Forgot password (demo)</span>
+            <Link href="/forgot-password" className="text-xs text-accent hover:underline">
+              Forgot password?
+            </Link>
           </div>
           <Input
             id="password"
@@ -126,9 +141,12 @@ export function SignInForm() {
             </p>
           ) : null}
         </div>
-        {error ? (
-          <p className="rounded-xl border border-status-quarantined/20 bg-status-quarantined-bg px-3 py-2 text-sm text-status-quarantined" role="alert">
-            {error}
+        {displayError ? (
+          <p
+            className="rounded-xl border border-status-quarantined/20 bg-status-quarantined-bg px-3 py-2 text-sm text-status-quarantined"
+            role="alert"
+          >
+            {displayError}
           </p>
         ) : null}
         <Button type="submit" className="w-full" size="lg" disabled={form.formState.isSubmitting}>

@@ -42,12 +42,12 @@ Chrome extension (planned) → Recorder → Automation interface
 - Domain types + extraction contract validation
 - Repository / auth service interfaces
 - Marketing landing page
-- Demo auth + protected app shell
+- Supabase Auth (email/password, Google OAuth, reset, JWT proxy protection)
 - Dashboard with fixture-backed mock repository
 
 **DEMO / STUB**
-- Auth (local session, not Clerk/Supabase yet)
-- Persistence (localStorage)
+- Optional demo workspace bypass (`NEXT_PUBLIC_ENABLE_DEMO_AUTH`)
+- Flow/run persistence (localStorage)
 - Scheduler timing
 - Extension / recording / replay
 - LLM recovery
@@ -56,14 +56,33 @@ Chrome extension (planned) → Recorder → Automation interface
 
 One-week, frontend-focused evaluation. Depth on trust UX beats breadth of unfinished infrastructure. See [decisions.md](./decisions.md).
 
-## Setup
+## Authentication
+
+Understudy uses **Supabase Auth**:
+
+- Email + password (sign up / sign in / forgot password)
+- Google OAuth
+- Cookie sessions via `@supabase/ssr`
+- Route protection with Next.js `proxy.ts` + `getClaims()`
+
+### Required env (`apps/web/.env.local`)
 
 ```bash
-npm install
-npm run dev
+NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+NEXT_PUBLIC_ENABLE_DEMO_AUTH=true   # optional evaluator bypass
 ```
 
-App: [http://localhost:3000](http://localhost:3000)
+### Enable Google OAuth (dashboard)
+
+Follow the step-by-step guide: [docs/GOOGLE_OAUTH_SETUP.md](./docs/GOOGLE_OAUTH_SETUP.md)
+
+Quick links for this project:
+- [Supabase Google provider](https://supabase.com/dashboard/project/jwyqnoosphrnafmdkpyj/auth/providers?provider=Google)
+- [URL configuration](https://supabase.com/dashboard/project/jwyqnoosphrnafmdkpyj/auth/url-configuration)
+- Google redirect URI: `https://jwyqnoosphrnafmdkpyj.supabase.co/auth/v1/callback`
+
+We intentionally did **not** add Auth0 — Supabase already unifies email and Google under one session.
 
 ## Testing
 

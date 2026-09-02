@@ -27,10 +27,7 @@ function delay(ms = 350) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-/**
- * DemoAuthService — local session adapter.
- * Replace with ClerkAuthService / SupabaseAuthService behind the same AuthService interface.
- */
+/** Local demo adapter kept for evaluator bypass when NEXT_PUBLIC_ENABLE_DEMO_AUTH=true. */
 export const demoAuthService: AuthService = {
   async getSession() {
     await delay(80);
@@ -71,6 +68,18 @@ export const demoAuthService: AuthService = {
   async signOut() {
     await delay(120);
     writeSession(null);
+  },
+
+  async signInWithGoogle() {
+    throw new Error("Google OAuth is only available via Supabase Auth.");
+  },
+
+  async requestPasswordReset() {
+    throw new Error("Password reset is only available via Supabase Auth.");
+  },
+
+  async updatePassword() {
+    throw new Error("Password update is only available via Supabase Auth.");
   },
 
   async continueWithDemo() {
