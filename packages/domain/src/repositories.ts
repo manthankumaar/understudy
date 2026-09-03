@@ -31,7 +31,12 @@ export interface ScheduleService {
 }
 
 export interface AutomationService {
-  runNow(flowId: string): Promise<Run>;
+  runNow(
+    flowId: string,
+    options?: {
+      instant?: boolean;
+    },
+  ): Promise<Run>;
 }
 
 export interface TargetRecoveryService {
