@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "Understudy",
+  "version": "0.1.0",
+  "description": "Record once. Trust run #40. Teach Understudy a recurring browser lookup.",
+  "action": {
+    "default_title": "Understudy",
+    "default_popup": "src/popup/index.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": ["storage", "activeTab", "scripting", "tabs"],
+  "host_permissions": ["http://localhost/*", "https://*/*", "http://*/*"],
+  "content_scripts": [
+    {
+      "matches": ["http://localhost/*", "https://*/*", "http://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["assets/*"],
+      "matches": ["http://localhost/*", "https://*/*", "http://*/*"]
+    }
+  ]
+}
