@@ -1,7 +1,5 @@
 import type { Run, RunRepository } from "@understudy/domain";
-import { DEMO_RUNS } from "@understudy/domain";
-
-const STORAGE_KEY = "understudy.runs";
+import { DEMO_RUNS, RUN_STORAGE_KEY } from "@understudy/domain";
 
 function seed(): Run[] {
   return structuredClone(DEMO_RUNS);
@@ -9,10 +7,10 @@ function seed(): Run[] {
 
 function read(): Run[] {
   if (typeof window === "undefined") return seed();
-  const raw = window.localStorage.getItem(STORAGE_KEY);
+  const raw = window.localStorage.getItem(RUN_STORAGE_KEY);
   if (!raw) {
     const initial = seed();
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
+    window.localStorage.setItem(RUN_STORAGE_KEY, JSON.stringify(initial));
     return initial;
   }
   try {
@@ -24,7 +22,7 @@ function read(): Run[] {
 
 function write(runs: Run[]) {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(runs));
+  window.localStorage.setItem(RUN_STORAGE_KEY, JSON.stringify(runs));
 }
 
 /** MockRunRepository — localStorage-backed. Swap for SupabaseRunRepository later. */

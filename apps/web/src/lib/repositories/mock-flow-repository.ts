@@ -1,7 +1,5 @@
 import type { Flow, FlowRepository } from "@understudy/domain";
-import { DEMO_FLOWS } from "@understudy/domain";
-
-const STORAGE_KEY = "understudy.flows";
+import { DEMO_FLOWS, FLOW_STORAGE_KEY } from "@understudy/domain";
 
 function seed(): Flow[] {
   return structuredClone(DEMO_FLOWS);
@@ -9,10 +7,10 @@ function seed(): Flow[] {
 
 function read(): Flow[] {
   if (typeof window === "undefined") return seed();
-  const raw = window.localStorage.getItem(STORAGE_KEY);
+  const raw = window.localStorage.getItem(FLOW_STORAGE_KEY);
   if (!raw) {
     const initial = seed();
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
+    window.localStorage.setItem(FLOW_STORAGE_KEY, JSON.stringify(initial));
     return initial;
   }
   try {
@@ -24,7 +22,7 @@ function read(): Flow[] {
 
 function write(flows: Flow[]) {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(flows));
+  window.localStorage.setItem(FLOW_STORAGE_KEY, JSON.stringify(flows));
 }
 
 /** MockFlowRepository — localStorage-backed. Swap for SupabaseFlowRepository later. */
