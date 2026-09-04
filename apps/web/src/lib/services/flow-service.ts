@@ -1,6 +1,8 @@
-import type { Flow, Schedule } from "@understudy/domain";
+import type { Flow, Run, Schedule } from "@understudy/domain";
+import type { AutomationProgressEvent } from "@understudy/automation-core";
 import { mockFlowRepository } from "@/lib/repositories/mock-flow-repository";
 import { mockRunRepository } from "@/lib/repositories/mock-run-repository";
+import { automationService } from "@/lib/services/automation-service";
 
 export async function getFlowDetail(flowId: string) {
   const flow = await mockFlowRepository.getById(flowId);
@@ -24,6 +26,16 @@ export async function saveFlowSchedule(flowId: string, schedule: Schedule): Prom
   const flow = await mockFlowRepository.getById(flowId);
   if (!flow) throw new Error("Flow not found");
   return mockFlowRepository.save({ ...flow, schedule });
+}
+
+export async function runFlowNow(
+  flowId: string,
+  options?: {
+    instant?: boolean;
+    onProgress?: (event: AutomationProgressEvent) => void;
+  },
+): Promise<Run> {
+  return automationService.runNow(flowId, options);
 }
 
 export async function approveSoldOutMapping(flowId: string, fieldId: string) {

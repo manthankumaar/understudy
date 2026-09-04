@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   parseScenario,
@@ -9,6 +9,7 @@ import {
   SUPPLIER_SCENARIOS,
   type SupplierScenario,
 } from "@/lib/demo/supplier";
+import { setDemoScenario } from "@/lib/services/automation-service";
 import { cn } from "@/lib/utils";
 
 function useScenario(): [SupplierScenario, (next: SupplierScenario) => void] {
@@ -17,7 +18,12 @@ function useScenario(): [SupplierScenario, (next: SupplierScenario) => void] {
   const searchParams = useSearchParams();
   const scenario = parseScenario(searchParams.get("scenario"));
 
+  useEffect(() => {
+    setDemoScenario(scenario);
+  }, [scenario]);
+
   function setScenario(next: SupplierScenario) {
+    setDemoScenario(next);
     const params = new URLSearchParams(searchParams.toString());
     params.set("scenario", next);
     router.replace(`${pathname}?${params.toString()}`);

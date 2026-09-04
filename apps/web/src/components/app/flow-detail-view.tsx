@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FlowStatus, Run, Schedule } from "@understudy/domain";
+import type { ReplayScenario } from "@understudy/automation-core";
 import { formatRelativeTime, formatTrackedValue } from "@understudy/shared";
 import {
   EmptyState,
@@ -15,7 +16,17 @@ import {
   TrackedValueCard,
 } from "@understudy/ui";
 import { MoreHorizontal, Pause, Play, ArrowLeft } from "lucide-react";
-import { getFlowDetail, pauseFlow, saveFlowSchedule } from "@/lib/services/flow-service";
+import {
+  getFlowDetail,
+  pauseFlow,
+  runFlowNow,
+  saveFlowSchedule,
+} from "@/lib/services/flow-service";
+import {
+  getDemoScenario,
+  setDemoScenario,
+} from "@/lib/services/automation-service";
+import { SUPPLIER_SCENARIOS } from "@/lib/demo/supplier";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -42,9 +53,24 @@ function formatDuration(ms: number | null) {
 
 export function FlowDetailView({ flowId }: { flowId: string }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const justTaught = searchParams.get("taught") === "1";
   const [tab, setTab] = useState<TabKey>("overview");
   const [showTechnical, setShowTechnical] = useState(false);
+  const [scenario, setScenario] = useState<ReplayScenario>("normal");
+  const [showTaughtBanner, setShowTaughtBanner] = useState(justTaught);
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    setScenario(getDemoScenario());
+  }, []);
+
+  useEffect(() => {
+    if (!justTaught) return;
+    setShowTaughtBanner(true);
+    // Drop the query param so refresh doesn't keep the banner sticky forever.
+    router.replace(`/flows/${flowId}`, { scroll: false });
+  }, [justTaught, flowId, router]);
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["flow", flowId],
@@ -63,6 +89,24 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
     mutationFn: (schedule: Schedule) => saveFlowSchedule(flowId, schedule),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["flow", flowId] });
+    },
+  });
+
+  const runNowMutation = useMutation({
+    mutationFn: () =>
+      runFlowNow(flowId, {
+        onProgress: (event) => {
+          if (event.type === "run_started") {
+            void queryClient.invalidateQueries({
+              queryKey: ["run", flowId, event.runId],
+            });
+            router.push(`/flows/${flowId}/runs/${event.runId}`);
+          }
+        },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["flow", flowId] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
 
@@ -118,6 +162,27 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
         Dashboard
       </Link>
 
+      {showTaughtBanner ? (
+        <div
+          className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/20 bg-accent/5 px-4 py-3"
+          role="status"
+        >
+          <div>
+            <p className="text-sm font-semibold text-ink">Check saved from Chrome</p>
+            <p className="text-xs text-ink-muted">
+              Teaching session is now a flow in your workspace. Run it anytime from here.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setShowTaughtBanner(false)}
+          >
+            Dismiss
+          </Button>
+        </div>
+      ) : null}
+
       <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-3">
@@ -131,13 +196,14 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
         <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
-            onClick={() => {
-              if (latestRun) router.push(`/flows/${flow.id}/runs/${latestRun.id}`);
-            }}
-            disabled={!latestRun}
+            onClick={() => runNowMutation.mutate()}
+            disabled={
+              flow.status === "paused" || runNowMutation.isPending
+            }
+            title={`Demo scenario: ${scenario}`}
           >
             <Play className="size-3.5" aria-hidden />
-            Run now
+            {runNowMutation.isPending ? "Running…" : "Run now"}
           </Button>
           <Button
             size="sm"
@@ -295,6 +361,41 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
             >
               {showTechnical ? "Hide technical details" : "Technical details"}
             </button>
+
+            {flow.id === "flow_supplier_inventory" ? (
+              <div className="rounded-2xl border border-border bg-surface-muted/40 p-4">
+                <label className="block text-sm font-medium text-ink" htmlFor="demo-scenario">
+                  Demo replay scenario
+                </label>
+                <p className="mt-1 text-xs text-ink-muted">
+                  Mirrors `/demo/supplier` mutations. Used by Run now.
+                </p>
+                <select
+                  id="demo-scenario"
+                  className="mt-3 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+                  value={scenario}
+                  onChange={(e) => {
+                    const next = e.target.value as ReplayScenario;
+                    setScenario(next);
+                    setDemoScenario(next);
+                  }}
+                >
+                  {SUPPLIER_SCENARIOS.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label} — {s.description}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+
+            {runNowMutation.isError ? (
+              <p className="text-sm text-status-quarantined" role="alert">
+                {runNowMutation.error instanceof Error
+                  ? runNowMutation.error.message
+                  : "Run failed"}
+              </p>
+            ) : null}
           </div>
         ) : null}
 
