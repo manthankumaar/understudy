@@ -11,3 +11,4 @@ export { ContractViolationCard } from "./contract-violation-card";
 export { RunTimeline } from "./run-timeline";
 export { RecordedStepList } from "./recorded-step-list";
 export { SchedulePicker } from "./schedule-picker";
+export { EvaluationCaseRow } from "./evaluation-case-row";

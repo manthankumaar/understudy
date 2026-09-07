@@ -1,77 +1,116 @@
 import type { RunStep } from "@understudy/domain";
-import { CheckCircle2, Circle, Loader2, ShieldAlert, Sparkles, XCircle } from "lucide-react";
+import {
+  Check,
+  Circle,
+  Loader2,
+  ShieldAlert,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { cn } from "./cn";
 import { RecoveryExplanationCard } from "./recovery-explanation";
-
-const STEP_ICON = {
-  pending: Circle,
-  running: Loader2,
-  success: CheckCircle2,
-  recovered: Sparkles,
-  failed: XCircle,
-  skipped: Circle,
-} as const;
 
 export interface RunTimelineProps {
   steps: RunStep[];
   className?: string;
 }
 
+function StepGlyph({ status }: { status: RunStep["status"] }) {
+  if (status === "success") {
+    return <Check className="size-4 text-[#1f7a4d]" strokeWidth={2.5} aria-hidden />;
+  }
+  if (status === "failed") {
+    return <X className="size-4 text-[#9b3d3d]" strokeWidth={2.5} aria-hidden />;
+  }
+  if (status === "recovered") {
+    return <Sparkles className="size-4 text-[#2f6f8f]" aria-hidden />;
+  }
+  if (status === "running") {
+    return <Loader2 className="size-4 animate-spin text-[#0f766e]" aria-hidden />;
+  }
+  return <Circle className="size-3.5 text-[#94a3b8]" aria-hidden />;
+}
+
+function statusLabel(status: RunStep["status"]): string {
+  switch (status) {
+    case "success":
+      return "Success";
+    case "failed":
+      return "Failed";
+    case "recovered":
+      return "Recovered";
+    case "running":
+      return "Running";
+    case "skipped":
+      return "Skipped";
+    default:
+      return "Pending";
+  }
+}
+
+function detailIsRedundant(label: string, detail: string): boolean {
+  return label.trim().toLowerCase() === detail.trim().toLowerCase();
+}
+
 export function RunTimeline({ steps, className }: RunTimelineProps) {
   const ordered = [...steps].sort((a, b) => a.order - b.order);
 
   return (
-    <ol className={cn("relative space-y-0", className)} aria-label="Run timeline">
+    <ol className={cn("relative flex flex-col gap-2", className)} aria-label="Run timeline">
       {ordered.map((step, index) => {
-        const Icon = STEP_ICON[step.status];
         const isLast = index === ordered.length - 1;
+        const showDetail =
+          Boolean(step.detail) && !detailIsRedundant(step.label, step.detail!);
+
         return (
-          <li key={step.id} className="relative flex gap-4 pb-8 last:pb-0">
+          <li key={step.id} className="relative flex items-start gap-4 pb-2">
             {!isLast ? (
               <span
-                className="absolute left-[15px] top-8 h-[calc(100%-1.5rem)] w-px bg-border"
+                className="absolute left-[15px] top-9 bottom-[-2.5rem] w-px bg-border"
                 aria-hidden
               />
             ) : null}
+
             <div
               className={cn(
                 "relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border bg-surface",
-                step.status === "success" && "border-status-healthy/30 text-status-healthy",
-                step.status === "recovered" &&
-                  "border-status-recovered/30 text-status-recovered",
-                step.status === "failed" &&
-                  "border-status-quarantined/30 text-status-quarantined",
-                step.status === "running" && "border-accent/30 text-accent",
+                step.status === "success" && "border-[#1f7a4d]/35 bg-[#e8f6ee]",
+                step.status === "failed" && "border-[#9b3d3d]/35 bg-[#f8e8e8]",
+                step.status === "recovered" && "border-[#2f6f8f]/35 bg-[#e7f3f8]",
+                step.status === "running" && "border-[#0f766e]/35",
                 (step.status === "pending" || step.status === "skipped") &&
-                  "border-border text-ink-subtle",
+                  "border-border",
               )}
+              aria-label={statusLabel(step.status)}
             >
-              <Icon
-                className={cn("size-4", step.status === "running" && "animate-spin")}
-                aria-hidden
-              />
-              {step.status === "failed" ? (
-                <span className="sr-only">Failed</span>
-              ) : null}
+              <StepGlyph status={step.status} />
             </div>
-            <div className="min-w-0 flex-1 pt-1">
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+
+            <div className="min-w-0 flex-1 space-y-3 pb-2">
+              <div className="flex items-start justify-between gap-4">
+                <p className="text-sm font-medium leading-snug text-ink">{step.label}</p>
                 {step.startedAt || step.completedAt ? (
-                  <time className="font-mono text-[11px] text-ink-subtle">
+                  <time className="shrink-0 pt-0.5 font-mono text-[11px] tabular-nums text-ink-subtle">
                     {formatClock(step.startedAt ?? step.completedAt!)}
                   </time>
                 ) : null}
-                <p className="text-sm font-medium text-ink">{step.label}</p>
               </div>
-              {step.detail ? (
-                <p className="mt-1 text-sm text-ink-muted">{step.detail}</p>
+
+              {showDetail ? (
+                <p className="text-sm leading-relaxed text-ink-muted">{step.detail}</p>
               ) : null}
+
               {step.recovery ? (
-                <RecoveryExplanationCard recovery={step.recovery} className="mt-3" />
+                <RecoveryExplanationCard
+                  recovery={step.recovery}
+                  compact
+                  className="mt-2"
+                />
               ) : null}
+
               {step.status === "failed" && !step.recovery ? (
-                <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-status-quarantined">
-                  <ShieldAlert className="size-3.5" aria-hidden />
+                <p className="inline-flex items-center gap-1.5 pt-1 text-xs text-[#9b3d3d]">
+                  <ShieldAlert className="size-3.5 shrink-0" aria-hidden />
                   Needs review
                 </p>
               ) : null}
