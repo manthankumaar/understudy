@@ -427,3 +427,66 @@ Less flashy first impression on marketing Twitter; stronger evaluator fit.
 
 **Cut:**
 Dark mode as a priority; marketing 3D assets.
+
+---
+
+## Decision 022: Vite MV3 extension shell (not Plasmo)
+
+**Decision:**
+Scaffold `apps/extension` with Vite + React + TypeScript and a small multi-entry build script (popup SPA, background ES module, content IIFE). Skip Plasmo for v0.
+
+**Alternatives:**
+- Plasmo framework
+- CRXJS Vite plugin
+- Webpack / WXT
+
+**Reasoning:**
+We need a transparent Manifest V3 layout that evaluators can read in one sitting. A thin Vite build keeps control over content-script bundling (IIFE, no shared chunks) and matches the monorepo’s npm workspaces without another framework’s conventions.
+
+**Tradeoffs:**
+No Plasmo HMR niceties; reload unpacked extension after rebuilds.
+
+**Cut:**
+Store listing packaging, Firefox port, and Plasmo scaffolding.
+
+---
+
+## Decision 023: DemoAutomationEngine behind BrowserDriver
+
+**Decision:**
+Implement `@understudy/automation-core` with `AutomationEngine` + `BrowserDriver` interfaces, a scenario-driven `DemoAutomationEngine` / `DemoBrowserDriver`, shared extract+recovery helpers, and `createAutomationService` that persists runs through repositories.
+
+**Alternatives:**
+- Hardcode run fixtures only in the UI
+- Jump straight to a live Chrome extension driver
+- Put replay logic inside `apps/web`
+
+**Reasoning:**
+The take-home needs explainable healthy / recovered / quarantined runs without a production browser automation stack. Interfaces keep the extension swap cheap; domain `validateContract` stays the single refusal gate.
+
+**Tradeoffs:**
+Demo pages are in-memory snapshots, not live DOM. Evaluators must treat scenario runs as lab fidelity.
+
+**Cut:**
+Playwright/Chrome extension driver, cloud execution, and LLM-assisted recovery.
+
+---
+
+## Decision 024: Verify-before-save + fixture reliability suite
+
+**Decision:**
+After teaching, open `/flows/[id]/verify` so the user must **Replay now** before **Save check**. Ship `/reliability` as a live DemoAutomationEngine harness over supplier mutation scenarios, with silent-wrong rate as the north-star metric.
+
+**Alternatives:**
+- Save taught flows immediately with no verification gate
+- Hand-authored static reliability JSON only
+- Defer both to a later week
+
+**Reasoning:**
+The product promise is “trust run #40.” Verification after teaching and a visible refusal suite make that promise evaluable in a one-week demo without a production browser fleet.
+
+**Tradeoffs:**
+Verify still uses the demo engine (not live DOM). Suite numbers are lab results.
+
+**Cut:**
+Full Playwright E2E gate in CI for v0.

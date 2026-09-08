@@ -11,12 +11,12 @@ Package manager: **npm workspaces** (not pnpm).
 understudy/
   apps/
     web/                 # Next.js App Router — marketing + authenticated product
-    extension/           # Chrome MV3 extension (later phase)
+    extension/           # Chrome MV3 extension (Vite + React)
   packages/
     domain/              # Domain models, contract validation, service interfaces
     shared/              # Shared constants, formatting helpers
     ui/                  # Design-system primitives + product components
-    automation-core/     # AutomationEngine interfaces + demo adapter (later)
+    automation-core/     # AutomationEngine + DemoAutomationEngine
   mocks/                 # Fixtures for flows, runs, eval scenarios
   evals/                 # Reliability suite fixtures (later)
   public/                # Shared static assets if needed
@@ -68,10 +68,13 @@ understudy/
 
 ## Later milestones
 
-- Extension shell + recording UX
-- Demo replay engine wiring
-- Reliability page
-- Broader Vitest + Playwright coverage
+- [x] Extension shell + recording UX (popup, bar, outline, click/value capture)
+- [x] Demo replay engine wiring (`@understudy/automation-core`, Run now)
+- [x] Persist taught flows from extension → web app (localStorage)
+- [x] Verify / replay before save (`/flows/[id]/verify`)
+- [x] Reliability page (`/reliability` + eval harness)
+- [x] Settings page (scenario + extension tips)
+- Broader Playwright E2E (optional)
 - Polish
 
 ## Working rules

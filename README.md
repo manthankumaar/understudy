@@ -10,16 +10,23 @@ Ops and procurement teams repeatedly open the same vendor portals to check stock
 
 The dangerous browser automation failure is not a crash — it is a **successful run that returns the wrong value**. Understudy prioritizes trustworthy extraction, explainable recovery, explicit failure, and quarantining suspicious values. It prefers “I’m not sure” over a plausible wrong number.
 
-## Demo (current milestone)
+## Demo (evaluator path)
 
-1. Open `/` then **Continue with demo workspace**
-2. Explore the dashboard filters and flow cards
-3. Open **Supplier Inventory** → History / Automation / Settings
-4. Open a recovered or quarantined run and review the explanation cards
-5. Visit `/onboarding` for the first-run teaching path
-6. Open `/demo/supplier` and switch scenarios via the demo controls panel
+```bash
+npm install
+npm run dev                 # web → http://localhost:3000
+npm run dev:extension       # builds apps/extension/dist (watch)
+```
 
-Later: Chrome extension recording, live replay engine, reliability suite.
+1. Open `/` → **Continue with demo workspace** (or sign in)
+2. Explore the dashboard, then open **Supplier Inventory**
+3. **Automation** tab → pick scenario **Sold out** → **Run now** → see quarantine
+4. On the run page, map “Sold out” → 0 (or open History for recovered runs)
+5. Open `/demo/supplier`, teach with the Chrome extension:
+   - `chrome://extensions` → Load unpacked → `apps/extension/dist`
+   - Refresh the supplier tab → **Start teaching** → click through → **Track value** → **Save check**
+6. Verify page → **Replay now** → **Save check**
+7. Open `/reliability` for the mutation suite (silent wrong rate should be 0%)
 
 ## Architecture
 
@@ -30,65 +37,43 @@ Web App (Next.js)
         │
  Demo / mock adapters (localStorage)
         │
- Future: Supabase + BrowserAutomationEngine + LLM recovery
-```
+@understudy/automation-core (DemoAutomationEngine → BrowserDriver)
 
-Chrome extension (planned) → Recorder → Automation interface
+Chrome extension (MV3)
+  Recorder → session → Save check → localStorage Flow → verify → dashboard
+```
 
 ## What is real today
 
 **REAL**
-- Monorepo structure and design system
-- Domain types + extraction contract validation
-- Repository / auth service interfaces
-- Marketing landing page
-- Supabase Auth (email/password, Google OAuth, reset, JWT proxy protection)
-- Dashboard with fixture-backed mock repository
+- Monorepo, design system, domain contracts
+- Supabase Auth (email/password, Google OAuth, reset, route protection)
+- Dashboard / flow / run UX with explainable recovery + quarantine
+- Chrome extension teaching (record, outline, track value, save)
+- DemoAutomationEngine + live Run now / Run again
+- Reliability suite (deterministic eval harness)
 
 **DEMO / STUB**
-- Optional demo workspace bypass (`NEXT_PUBLIC_ENABLE_DEMO_AUTH`)
-- Flow/run persistence (localStorage)
-- Scheduler timing
-- Extension / recording / replay
-- LLM recovery
-
-## Why
-
-One-week, frontend-focused evaluation. Depth on trust UX beats breadth of unfinished infrastructure. See [decisions.md](./decisions.md).
+- Flow/run persistence in localStorage (not Postgres)
+- In-memory page snapshots (not live Chrome DOM replay)
+- Scheduler intent only (no Chrome alarms yet)
+- No LLM recovery
 
 ## Authentication
 
-Understudy uses **Supabase Auth**:
-
-- Email + password (sign up / sign in / forgot password)
-- Google OAuth
-- Cookie sessions via `@supabase/ssr`
-- Route protection with Next.js `proxy.ts` + `getClaims()`
-
-### Required env (`apps/web/.env.local`)
+See [docs/GOOGLE_OAUTH_SETUP.md](./docs/GOOGLE_OAUTH_SETUP.md).
 
 ```bash
-NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+# apps/web/.env.local
+NEXT_PUBLIC_SUPABASE_URL=...
+NEXT_PUBLIC_SUPABASE_ANON_KEY=...   # or publishable key
 NEXT_PUBLIC_ENABLE_DEMO_AUTH=true   # optional evaluator bypass
 ```
-
-### Enable Google OAuth (dashboard)
-
-Follow the step-by-step guide: [docs/GOOGLE_OAUTH_SETUP.md](./docs/GOOGLE_OAUTH_SETUP.md)
-
-Quick links for this project:
-- [Supabase Google provider](https://supabase.com/dashboard/project/jwyqnoosphrnafmdkpyj/auth/providers?provider=Google)
-- [URL configuration](https://supabase.com/dashboard/project/jwyqnoosphrnafmdkpyj/auth/url-configuration)
-- Google redirect URI: `https://jwyqnoosphrnafmdkpyj.supabase.co/auth/v1/callback`
-
-We intentionally did **not** add Auth0 — Supabase already unifies email and Google under one session.
 
 ## Testing
 
 ```bash
 npm test
-npm run test:e2e
 npm run typecheck
 npm run lint
 ```
@@ -99,4 +84,4 @@ See [decisions.md](./decisions.md) and [IMPLEMENTATION.md](./IMPLEMENTATION.md).
 
 ## Future work
 
-Flow/run detail, onboarding, demo supplier portal, Chrome extension recording, recovery/quarantine, reliability suite, Vitest + Playwright.
+Postgres persistence, live Chrome driver, Playwright E2E, Chrome alarm scheduler.
