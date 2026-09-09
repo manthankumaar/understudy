@@ -10,23 +10,41 @@ Ops and procurement teams repeatedly open the same vendor portals to check stock
 
 The dangerous browser automation failure is not a crash — it is a **successful run that returns the wrong value**. Understudy prioritizes trustworthy extraction, explainable recovery, explicit failure, and quarantining suspicious values. It prefers “I’m not sure” over a plausible wrong number.
 
-## Demo (evaluator path)
+## Run the whole demo (one time)
+
+Prereqs: Node 20+, Chrome.
 
 ```bash
+# 1. Install
 npm install
-npm run dev                 # web → http://localhost:3000
-npm run dev:extension       # builds apps/extension/dist (watch)
+
+# 2. Env (apps/web/.env.local) — demo auth makes the evaluator path one-click
+# NEXT_PUBLIC_SUPABASE_URL=...
+# NEXT_PUBLIC_SUPABASE_ANON_KEY=...
+# NEXT_PUBLIC_ENABLE_DEMO_AUTH=true
+
+# 3. Start web + extension build (two terminals)
+npm run dev                 # → http://localhost:3000
+npm run dev:extension       # → apps/extension/dist (watch)
 ```
 
-1. Open `/` → **Continue with demo workspace** (or sign in)
-2. Explore the dashboard, then open **Supplier Inventory**
-3. **Automation** tab → pick scenario **Sold out** → **Run now** → see quarantine
-4. On the run page, map “Sold out” → 0 (or open History for recovered runs)
-5. Open `/demo/supplier`, teach with the Chrome extension:
-   - `chrome://extensions` → Load unpacked → `apps/extension/dist`
-   - Refresh the supplier tab → **Start teaching** → click through → **Track value** → **Save check**
-6. Verify page → **Replay now** → **Save check**
-7. Open `/reliability` for the mutation suite (silent wrong rate should be 0%)
+### Product path (web)
+
+1. Open [http://localhost:3000](http://localhost:3000) → **Continue with demo workspace**
+2. Dashboard → **Supplier Inventory**
+3. **Automation** tab → scenario **Sold out** → **Run now**
+4. On the run page: map **Treat “Sold out” as 0**, or open a recovered run and click **Looks right**
+5. Open [/reliability](http://localhost:3000/reliability) — silent wrong rate should be **0%**
+
+### Teaching path (Chrome extension)
+
+1. `chrome://extensions` → Developer mode → **Load unpacked** → select `apps/extension/dist`
+2. Open [http://localhost:3000/demo/supplier](http://localhost:3000/demo/supplier)
+3. Extension popup → **Start teaching** → click through the portal → **Track value** on stock → popup **Save check**
+4. Browser opens `/flows/{id}/verify` → **Replay now** → **Save check**
+5. New check appears on the dashboard; **Run now** uses the demo engine against supplier scenarios
+
+That’s the full loop once: auth → seeded flow run → quarantine/recovery UX → teach → verify → reliability suite.
 
 ## Architecture
 
@@ -52,6 +70,7 @@ Chrome extension (MV3)
 - Chrome extension teaching (record, outline, track value, save)
 - DemoAutomationEngine + live Run now / Run again
 - Reliability suite (deterministic eval harness)
+- UI unit tests + Playwright smoke E2E (demo auth)
 
 **DEMO / STUB**
 - Flow/run persistence in localStorage (not Postgres)
@@ -67,15 +86,17 @@ See [docs/GOOGLE_OAUTH_SETUP.md](./docs/GOOGLE_OAUTH_SETUP.md).
 # apps/web/.env.local
 NEXT_PUBLIC_SUPABASE_URL=...
 NEXT_PUBLIC_SUPABASE_ANON_KEY=...   # or publishable key
-NEXT_PUBLIC_ENABLE_DEMO_AUTH=true   # optional evaluator bypass
+NEXT_PUBLIC_ENABLE_DEMO_AUTH=true   # evaluator one-click path
 ```
 
 ## Testing
 
 ```bash
-npm test
+npm test                  # domain + automation-core + ui
 npm run typecheck
 npm run lint
+npx playwright install chromium   # once
+npm run test:e2e                  # Playwright (starts web if needed)
 ```
 
 ## Decisions
@@ -84,4 +105,4 @@ See [decisions.md](./decisions.md) and [IMPLEMENTATION.md](./IMPLEMENTATION.md).
 
 ## Future work
 
-Postgres persistence, live Chrome driver, Playwright E2E, Chrome alarm scheduler.
+Postgres persistence, live Chrome driver, Chrome alarm scheduler, LLM-assisted recovery.

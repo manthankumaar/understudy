@@ -60,3 +60,38 @@ export async function approveSoldOutMapping(flowId: string, fieldId: string) {
     trackedFields,
   });
 }
+
+/** User confirms a recovered target looked correct. */
+export async function confirmRecovery(flowId: string, fieldId?: string) {
+  const flow = await mockFlowRepository.getById(flowId);
+  if (!flow) throw new Error("Flow not found");
+  const trackedFields = flow.trackedFields.map((field) => {
+    if (fieldId && field.id !== fieldId) return field;
+    if (field.status !== "recovered") return field;
+    return {
+      ...field,
+      status: "healthy" as const,
+      changeLabel: field.changeLabel ?? "Recovery confirmed",
+    };
+  });
+  return mockFlowRepository.save({
+    ...flow,
+    status: "healthy",
+    trackedFields,
+    lastChangeSummary: "Recovery confirmed by user",
+  });
+}
+
+/** Leave a quarantined/failed value unresolved for now. */
+export async function keepUnresolved(flowId: string) {
+  const flow = await mockFlowRepository.getById(flowId);
+  if (!flow) throw new Error("Flow not found");
+  return mockFlowRepository.save({
+    ...flow,
+    status:
+      flow.status === "quarantined" || flow.status === "needs_attention"
+        ? flow.status
+        : "needs_attention",
+    lastChangeSummary: "Left unresolved — needs human follow-up",
+  });
+}

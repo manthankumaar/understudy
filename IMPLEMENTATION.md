@@ -74,8 +74,9 @@ understudy/
 - [x] Verify / replay before save (`/flows/[id]/verify`)
 - [x] Reliability page (`/reliability` + eval harness)
 - [x] Settings page (scenario + extension tips)
-- Broader Playwright E2E (optional)
-- Polish
+- [x] Playwright smoke E2E (demo auth path)
+- [x] UI unit tests (`@understudy/ui`)
+- [x] Run-detail recovery / quarantine actions wired
 
 ## Working rules
 

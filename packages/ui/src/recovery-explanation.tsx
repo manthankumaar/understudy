@@ -30,7 +30,7 @@ export function RecoveryExplanationCard({
       <p className="text-xs font-semibold uppercase tracking-[0.1em] text-status-recovered">
         Recovered automatically
       </p>
-      {!compact ? (
+      {!compact && recovery.summary.toLowerCase() !== "recovered automatically" ? (
         <p className="mt-2 text-sm leading-relaxed text-ink">{recovery.summary}</p>
       ) : null}
       <p className={cn("text-xs text-ink-muted", compact ? "mt-2" : "mt-4")}>

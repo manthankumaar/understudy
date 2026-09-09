@@ -15,11 +15,14 @@ import { ArrowLeft, Play } from "lucide-react";
 import type { FlowStatus, Run } from "@understudy/domain";
 import {
   approveSoldOutMapping,
+  confirmRecovery,
   getRunDetail,
+  keepUnresolved,
   runFlowNow,
 } from "@/lib/services/flow-service";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
+import { cn } from "@/lib/utils";
 
 function runStatusToFlow(status: Run["status"]): FlowStatus {
   if (status === "failed") return "needs_attention";
@@ -43,12 +46,25 @@ export function RunDetailView({
       query.state.data?.run.status === "running" ? 200 : false,
   });
 
+  const invalidateFlow = () => {
+    void queryClient.invalidateQueries({ queryKey: ["flow", flowId] });
+    void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    void queryClient.invalidateQueries({ queryKey: ["run", flowId, runId] });
+  };
+
   const mapMutation = useMutation({
     mutationFn: (fieldId: string) => approveSoldOutMapping(flowId, fieldId),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["flow", flowId] });
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-    },
+    onSuccess: invalidateFlow,
+  });
+
+  const confirmRecoveryMutation = useMutation({
+    mutationFn: (fieldId?: string) => confirmRecovery(flowId, fieldId),
+    onSuccess: invalidateFlow,
+  });
+
+  const keepUnresolvedMutation = useMutation({
+    mutationFn: () => keepUnresolved(flowId),
+    onSuccess: invalidateFlow,
   });
 
   const rerunMutation = useMutation({
@@ -104,9 +120,10 @@ export function RunDetailView({
   const { flow, run } = data;
   const isLive = run.status === "running";
   const violation = run.results.find((r) => r.violation)?.violation;
+  const recoveredResult = run.results.find((r) => r.recovery);
   const recovery =
     run.status === "recovered"
-      ? (run.results.find((r) => r.recovery)?.recovery ??
+      ? (recoveredResult?.recovery ??
         run.steps.find((s) => s.recovery)?.recovery)
       : undefined;
   const failedStep = run.steps.find((s) => s.status === "failed");
@@ -181,7 +198,7 @@ export function RunDetailView({
         <section className="overflow-visible rounded-2xl border border-border bg-surface p-6">
           <h2 className="font-display text-xl text-ink">Execution timeline</h2>
           <div className="mt-6 overflow-visible">
-            <RunTimeline steps={run.steps} />
+            <RunTimeline steps={run.steps} hideRecoveryCards />
           </div>
         </section>
 
@@ -197,36 +214,51 @@ export function RunDetailView({
                     }`}
               </p>
             ) : (
-              <ul className="mt-4 space-y-4">
-                {run.results.map((result) => (
-                  <li
-                    key={result.fieldId}
-                    className="border-b border-border/70 pb-4 last:border-0"
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-sm font-medium text-ink">{result.fieldName}</p>
-                      <span className="text-xs uppercase tracking-wide text-ink-subtle">
-                        {result.status}
-                      </span>
-                    </div>
-                    {result.status === "quarantined" || result.status === "failed" ? (
-                      <p className="mt-1 text-sm text-status-quarantined">Withheld</p>
-                    ) : (
-                      <p className="mt-1 font-display text-2xl text-ink">
-                        {formatTrackedValue(
-                          result.value,
-                          typeof result.value === "number" ? "number" : "text",
-                        )}
-                      </p>
-                    )}
-                    <ValueDiff
-                      className="mt-2"
-                      previous={result.previousValue}
-                      current={result.value}
-                      type={typeof result.value === "number" ? "number" : "text"}
-                    />
-                  </li>
-                ))}
+              <ul className="mt-4 divide-y divide-border/70">
+                {run.results.map((result) => {
+                  const valueType =
+                    typeof result.value === "number" ? "number" : "text";
+                  const displayValue =
+                    result.status === "quarantined" || result.status === "failed"
+                      ? null
+                      : result.value;
+
+                  return (
+                    <li key={result.fieldId} className="py-4 first:pt-0 last:pb-0">
+                      <div className="flex items-center justify-between gap-3">
+                        <p className="text-sm font-medium text-ink">{result.fieldName}</p>
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                            result.status === "recovered" &&
+                              "bg-[#e7f3f8] text-[#2f6f8f]",
+                            result.status === "ok" && "bg-[#e8f6ee] text-[#1f7a4d]",
+                            (result.status === "quarantined" ||
+                              result.status === "failed") &&
+                              "bg-[#f8e8e8] text-[#9b3d3d]",
+                            result.status === "stale" &&
+                              "bg-surface-muted text-ink-muted",
+                          )}
+                        >
+                          {result.status === "ok" ? "ok" : result.status.replaceAll("_", " ")}
+                        </span>
+                      </div>
+                      {displayValue === null ? (
+                        <p className="mt-2 text-sm text-[#9b3d3d]">Withheld</p>
+                      ) : (
+                        <p className="mt-2 font-display text-2xl tracking-tight text-ink">
+                          {formatTrackedValue(displayValue, valueType)}
+                        </p>
+                      )}
+                      <ValueDiff
+                        className="mt-2"
+                        previous={result.previousValue}
+                        current={result.value}
+                        type={valueType}
+                      />
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>
@@ -236,9 +268,24 @@ export function RunDetailView({
               recovery={recovery}
               actions={
                 <>
-                  <Button size="sm">Looks right</Button>
-                  <Button size="sm" variant="secondary">
-                    Review target
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      confirmRecoveryMutation.mutate(recoveredResult?.fieldId)
+                    }
+                    disabled={
+                      confirmRecoveryMutation.isPending ||
+                      confirmRecoveryMutation.isSuccess
+                    }
+                  >
+                    {confirmRecoveryMutation.isSuccess
+                      ? "Confirmed"
+                      : "Looks right"}
+                  </Button>
+                  <Button size="sm" variant="secondary" asChild>
+                    <Link href={`/flows/${flowId}?tab=automation`}>
+                      Review target
+                    </Link>
                   </Button>
                 </>
               }
@@ -259,8 +306,18 @@ export function RunDetailView({
                       ? "Mapping saved"
                       : `Treat “${violation.foundRaw}” as 0`}
                   </Button>
-                  <Button size="sm" variant="secondary">
-                    Keep unresolved
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => keepUnresolvedMutation.mutate()}
+                    disabled={
+                      keepUnresolvedMutation.isPending ||
+                      keepUnresolvedMutation.isSuccess
+                    }
+                  >
+                    {keepUnresolvedMutation.isSuccess
+                      ? "Left unresolved"
+                      : "Keep unresolved"}
                   </Button>
                   <Button size="sm" variant="ghost" asChild>
                     <Link href={`/flows/${flowId}?tab=automation`}>Repair check</Link>

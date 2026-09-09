@@ -8,11 +8,12 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "./cn";
-import { RecoveryExplanationCard } from "./recovery-explanation";
 
 export interface RunTimelineProps {
   steps: RunStep[];
   className?: string;
+  /** When true, omit nested recovery cards (parent page shows them once). */
+  hideRecoveryCards?: boolean;
 }
 
 function StepGlyph({ status }: { status: RunStep["status"] }) {
@@ -49,31 +50,37 @@ function statusLabel(status: RunStep["status"]): string {
 }
 
 function detailIsRedundant(label: string, detail: string): boolean {
-  return label.trim().toLowerCase() === detail.trim().toLowerCase();
+  const a = label.trim().toLowerCase();
+  const b = detail.trim().toLowerCase();
+  return a === b || b.includes("recovered automatically");
 }
 
-export function RunTimeline({ steps, className }: RunTimelineProps) {
+export function RunTimeline({
+  steps,
+  className,
+  hideRecoveryCards = false,
+}: RunTimelineProps) {
   const ordered = [...steps].sort((a, b) => a.order - b.order);
 
   return (
-    <ol className={cn("relative flex flex-col gap-2", className)} aria-label="Run timeline">
+    <ol className={cn("relative flex flex-col gap-8", className)} aria-label="Run timeline">
       {ordered.map((step, index) => {
         const isLast = index === ordered.length - 1;
         const showDetail =
           Boolean(step.detail) && !detailIsRedundant(step.label, step.detail!);
 
         return (
-          <li key={step.id} className="relative flex items-start gap-4 pb-2">
+          <li key={step.id} className="relative flex items-start gap-4">
             {!isLast ? (
               <span
-                className="absolute left-[15px] top-9 bottom-[-2.5rem] w-px bg-border"
+                className="absolute left-[15px] top-8 bottom-[-2rem] w-px bg-border"
                 aria-hidden
               />
             ) : null}
 
             <div
               className={cn(
-                "relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border bg-surface",
+                "relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border bg-white",
                 step.status === "success" && "border-[#1f7a4d]/35 bg-[#e8f6ee]",
                 step.status === "failed" && "border-[#9b3d3d]/35 bg-[#f8e8e8]",
                 step.status === "recovered" && "border-[#2f6f8f]/35 bg-[#e7f3f8]",
@@ -86,11 +93,13 @@ export function RunTimeline({ steps, className }: RunTimelineProps) {
               <StepGlyph status={step.status} />
             </div>
 
-            <div className="min-w-0 flex-1 space-y-3 pb-2">
-              <div className="flex items-start justify-between gap-4">
-                <p className="text-sm font-medium leading-snug text-ink">{step.label}</p>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex items-start justify-between gap-6">
+                <p className="pr-2 text-sm font-medium leading-snug text-ink">
+                  {step.label}
+                </p>
                 {step.startedAt || step.completedAt ? (
-                  <time className="shrink-0 pt-0.5 font-mono text-[11px] tabular-nums text-ink-subtle">
+                  <time className="shrink-0 font-mono text-[11px] tabular-nums text-ink-subtle">
                     {formatClock(step.startedAt ?? step.completedAt!)}
                   </time>
                 ) : null}
@@ -100,16 +109,17 @@ export function RunTimeline({ steps, className }: RunTimelineProps) {
                 <p className="text-sm leading-relaxed text-ink-muted">{step.detail}</p>
               ) : null}
 
-              {step.recovery ? (
-                <RecoveryExplanationCard
-                  recovery={step.recovery}
-                  compact
-                  className="mt-2"
-                />
+              {step.status === "recovered" ? (
+                <p className="text-xs font-medium text-[#2f6f8f]">
+                  Recovered automatically
+                  {!hideRecoveryCards && step.recovery
+                    ? ` · ${Math.round(step.recovery.confidence * 100)}% match`
+                    : null}
+                </p>
               ) : null}
 
-              {step.status === "failed" && !step.recovery ? (
-                <p className="inline-flex items-center gap-1.5 pt-1 text-xs text-[#9b3d3d]">
+              {step.status === "failed" ? (
+                <p className="inline-flex items-center gap-1.5 text-xs text-[#9b3d3d]">
                   <ShieldAlert className="size-3.5 shrink-0" aria-hidden />
                   Needs review
                 </p>
