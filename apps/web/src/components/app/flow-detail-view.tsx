@@ -140,7 +140,7 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
     return (
       <EmptyState
         title="Flow not found"
-        description="This check may have been deleted, or the demo workspace hasn’t seeded it yet."
+        description="This check may have been deleted, or it hasn’t been seeded for your account yet."
         action={
           <Button asChild variant="secondary">
             <Link href="/dashboard">Back to dashboard</Link>

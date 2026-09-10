@@ -1,31 +1,34 @@
 import type { Flow, Run, Schedule } from "@understudy/domain";
 import type { AutomationProgressEvent } from "@understudy/automation-core";
-import { mockFlowRepository } from "@/lib/repositories/mock-flow-repository";
-import { mockRunRepository } from "@/lib/repositories/mock-run-repository";
+import { supabaseFlowRepository } from "@/lib/repositories/supabase-flow-repository";
+import { supabaseRunRepository } from "@/lib/repositories/supabase-run-repository";
 import { automationService } from "@/lib/services/automation-service";
+import { ensureWorkspaceSeeded } from "@/lib/services/workspace-seed";
 
 export async function getFlowDetail(flowId: string) {
-  const flow = await mockFlowRepository.getById(flowId);
+  await ensureWorkspaceSeeded();
+  const flow = await supabaseFlowRepository.getById(flowId);
   if (!flow) return null;
-  const runs = await mockRunRepository.listByFlow(flowId);
+  const runs = await supabaseRunRepository.listByFlow(flowId);
   return { flow, runs };
 }
 
 export async function getRunDetail(flowId: string, runId: string) {
-  const flow = await mockFlowRepository.getById(flowId);
-  const run = await mockRunRepository.getById(runId);
+  await ensureWorkspaceSeeded();
+  const flow = await supabaseFlowRepository.getById(flowId);
+  const run = await supabaseRunRepository.getById(runId);
   if (!flow || !run || run.flowId !== flowId) return null;
   return { flow, run };
 }
 
 export async function pauseFlow(flowId: string) {
-  return mockFlowRepository.pause(flowId);
+  return supabaseFlowRepository.pause(flowId);
 }
 
 export async function saveFlowSchedule(flowId: string, schedule: Schedule): Promise<Flow> {
-  const flow = await mockFlowRepository.getById(flowId);
+  const flow = await supabaseFlowRepository.getById(flowId);
   if (!flow) throw new Error("Flow not found");
-  return mockFlowRepository.save({ ...flow, schedule });
+  return supabaseFlowRepository.save({ ...flow, schedule });
 }
 
 export async function runFlowNow(
@@ -39,7 +42,7 @@ export async function runFlowNow(
 }
 
 export async function approveSoldOutMapping(flowId: string, fieldId: string) {
-  const flow = await mockFlowRepository.getById(flowId);
+  const flow = await supabaseFlowRepository.getById(flowId);
   if (!flow) throw new Error("Flow not found");
   const trackedFields = flow.trackedFields.map((field) => {
     if (field.id !== fieldId) return field;
@@ -54,7 +57,7 @@ export async function approveSoldOutMapping(flowId: string, fieldId: string) {
       changeLabel: "Mapped “Sold out” → 0",
     };
   });
-  return mockFlowRepository.save({
+  return supabaseFlowRepository.save({
     ...flow,
     status: "healthy",
     trackedFields,
@@ -63,7 +66,7 @@ export async function approveSoldOutMapping(flowId: string, fieldId: string) {
 
 /** User confirms a recovered target looked correct. */
 export async function confirmRecovery(flowId: string, fieldId?: string) {
-  const flow = await mockFlowRepository.getById(flowId);
+  const flow = await supabaseFlowRepository.getById(flowId);
   if (!flow) throw new Error("Flow not found");
   const trackedFields = flow.trackedFields.map((field) => {
     if (fieldId && field.id !== fieldId) return field;
@@ -74,7 +77,7 @@ export async function confirmRecovery(flowId: string, fieldId?: string) {
       changeLabel: field.changeLabel ?? "Recovery confirmed",
     };
   });
-  return mockFlowRepository.save({
+  return supabaseFlowRepository.save({
     ...flow,
     status: "healthy",
     trackedFields,
@@ -84,9 +87,9 @@ export async function confirmRecovery(flowId: string, fieldId?: string) {
 
 /** Leave a quarantined/failed value unresolved for now. */
 export async function keepUnresolved(flowId: string) {
-  const flow = await mockFlowRepository.getById(flowId);
+  const flow = await supabaseFlowRepository.getById(flowId);
   if (!flow) throw new Error("Flow not found");
-  return mockFlowRepository.save({
+  return supabaseFlowRepository.save({
     ...flow,
     status:
       flow.status === "quarantined" || flow.status === "needs_attention"

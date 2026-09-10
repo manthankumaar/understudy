@@ -107,7 +107,7 @@ export function RunDetailView({
     return (
       <EmptyState
         title="Run not found"
-        description="This run isn’t in the demo workspace."
+        description="This run isn’t available for your account."
         action={
           <Button asChild variant="secondary">
             <Link href={`/flows/${flowId}`}>Back to flow</Link>

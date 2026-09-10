@@ -25,7 +25,7 @@ function write(runs: Run[]) {
   window.localStorage.setItem(RUN_STORAGE_KEY, JSON.stringify(runs));
 }
 
-/** MockRunRepository — localStorage-backed. Swap for SupabaseRunRepository later. */
+/** Legacy localStorage RunRepository — unused by product path (kept for offline experiments). */
 export const mockRunRepository: RunRepository = {
   async listByFlow(flowId) {
     return read()

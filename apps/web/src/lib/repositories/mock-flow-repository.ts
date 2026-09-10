@@ -25,7 +25,7 @@ function write(flows: Flow[]) {
   window.localStorage.setItem(FLOW_STORAGE_KEY, JSON.stringify(flows));
 }
 
-/** MockFlowRepository — localStorage-backed. Swap for SupabaseFlowRepository later. */
+/** Legacy localStorage FlowRepository — unused by product path (kept for offline experiments). */
 export const mockFlowRepository: FlowRepository = {
   async list() {
     return read();

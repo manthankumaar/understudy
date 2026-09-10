@@ -14,7 +14,7 @@ import {
 import { ArrowLeft, Play, Check } from "lucide-react";
 import type { FlowStatus, Run } from "@understudy/domain";
 import { getFlowDetail, runFlowNow } from "@/lib/services/flow-service";
-import { mockFlowRepository } from "@/lib/repositories/mock-flow-repository";
+import { supabaseFlowRepository } from "@/lib/repositories/supabase-flow-repository";
 import { Button } from "@/components/ui/button";
 
 function runStatusToFlow(status: Run["status"]): FlowStatus {
@@ -53,7 +53,7 @@ export function VerifyFlowView({ flowId }: { flowId: string }) {
 
   const discardMutation = useMutation({
     mutationFn: async () => {
-      await mockFlowRepository.delete(flowId);
+      await supabaseFlowRepository.delete(flowId);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });

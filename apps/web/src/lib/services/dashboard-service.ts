@@ -1,8 +1,10 @@
 import { computeDashboardSummary } from "@understudy/domain";
-import { mockFlowRepository } from "@/lib/repositories/mock-flow-repository";
+import { supabaseFlowRepository } from "@/lib/repositories/supabase-flow-repository";
+import { ensureWorkspaceSeeded } from "@/lib/services/workspace-seed";
 
 export async function getDashboardData() {
-  const flows = await mockFlowRepository.list();
+  await ensureWorkspaceSeeded();
+  const flows = await supabaseFlowRepository.list();
   return {
     flows,
     summary: computeDashboardSummary(flows),

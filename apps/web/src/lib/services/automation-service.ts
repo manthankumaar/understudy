@@ -4,8 +4,8 @@ import {
   type AutomationProgressEvent,
   type ReplayScenario,
 } from "@understudy/automation-core";
-import { mockFlowRepository } from "@/lib/repositories/mock-flow-repository";
-import { mockRunRepository } from "@/lib/repositories/mock-run-repository";
+import { supabaseFlowRepository } from "@/lib/repositories/supabase-flow-repository";
+import { supabaseRunRepository } from "@/lib/repositories/supabase-run-repository";
 
 const SCENARIO_KEY = "understudy.demoScenario";
 
@@ -35,8 +35,8 @@ export function setDemoScenario(scenario: ReplayScenario): void {
 }
 
 export const automationService = createAutomationService({
-  flows: mockFlowRepository,
-  runs: mockRunRepository,
+  flows: supabaseFlowRepository,
+  runs: supabaseRunRepository,
   schedule: new DemoScheduleService(),
   // Live pacing so Run now / Run again timestamps advance in the UI.
   instant: false,
