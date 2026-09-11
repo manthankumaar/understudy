@@ -1,5 +1,4 @@
 import {
-  FLOW_STORAGE_KEY,
   PENDING_TAUGHT_FLOW_KEY,
   flowFromTaughtSession,
   type Flow,
@@ -15,6 +14,7 @@ import {
 
 const STORAGE_KEY = "understudy.recordingSession";
 const WEB_APP_ORIGIN = "http://localhost:3000";
+const FLOWS_API = `${WEB_APP_ORIGIN}/api/flows`;
 
 async function loadState(): Promise<RecordingSessionState> {
   const result = await chrome.storage.session.get(STORAGE_KEY);
@@ -110,19 +110,25 @@ async function finishTeaching(): Promise<
   await chrome.storage.local.set({ [PENDING_TAUGHT_FLOW_KEY]: flow });
 
   let persisted = false;
+  let persistError: string | undefined;
   if (tabId != null) {
-    persisted = await persistFlowToTab(tabId, flow);
+    const result = await persistFlowToTab(tabId, flow);
+    persisted = result.ok;
+    persistError = result.error;
   }
 
-  // Always also write via a localhost tab so the web app can read it.
+  // Fallback: open a signed-in web app tab and POST via page cookies.
   if (!persisted) {
-    persisted = await persistFlowViaWebAppTab(flow);
+    const result = await persistFlowViaWebAppTab(flow);
+    persisted = result.ok;
+    persistError = result.error ?? persistError;
   }
 
   if (!persisted) {
     return {
       error:
-        "Could not save into the web app. Keep the demo portal open on localhost:3000, then try Done again.",
+        persistError ??
+        "Could not save into Understudy. Sign in at localhost:3000, keep the demo portal open, then try Save check again.",
     };
   }
 
@@ -147,22 +153,28 @@ async function finishTeaching(): Promise<
   return next;
 }
 
-async function persistFlowToTab(tabId: number, flow: Flow): Promise<boolean> {
+async function persistFlowToTab(
+  tabId: number,
+  flow: Flow,
+): Promise<{ ok: boolean; error?: string }> {
   try {
     const tab = await chrome.tabs.get(tabId);
     if (!tab.url?.startsWith(WEB_APP_ORIGIN)) {
-      return false;
+      return { ok: false };
     }
   } catch {
-    return false;
+    return { ok: false };
   }
 
   try {
     const response = (await chrome.tabs.sendMessage(tabId, {
       type: "PERSIST_FLOW",
       payload: flow,
-    } satisfies ExtensionMessage)) as { ok?: boolean } | undefined;
-    if (response?.ok) return true;
+    } satisfies ExtensionMessage)) as
+      | { ok?: boolean; error?: string }
+      | undefined;
+    if (response?.ok) return { ok: true };
+    if (response?.error) return { ok: false, error: response.error };
   } catch {
     // fall through to executeScript
   }
@@ -170,41 +182,48 @@ async function persistFlowToTab(tabId: number, flow: Flow): Promise<boolean> {
   try {
     const [{ result }] = await chrome.scripting.executeScript({
       target: { tabId },
-      func: upsertFlowInLocalStorage,
-      args: [FLOW_STORAGE_KEY, flow],
+      func: postFlowToApi,
+      args: [FLOWS_API, flow],
     });
-    return Boolean(result);
+    const payload = result as { ok?: boolean; error?: string } | undefined;
+    return { ok: Boolean(payload?.ok), error: payload?.error };
   } catch {
-    return false;
+    return { ok: false };
   }
 }
 
-async function persistFlowViaWebAppTab(flow: Flow): Promise<boolean> {
+async function persistFlowViaWebAppTab(
+  flow: Flow,
+): Promise<{ ok: boolean; error?: string }> {
   const tab = await chrome.tabs.create({
     url: `${WEB_APP_ORIGIN}/dashboard`,
     active: false,
   });
-  if (!tab.id) return false;
+  if (!tab.id) return { ok: false };
 
   const tabId = tab.id;
-  const ok = await waitForTabComplete(tabId)
+  const result = await waitForTabComplete(tabId)
     .then(() =>
       chrome.scripting.executeScript({
         target: { tabId },
-        func: upsertFlowInLocalStorage,
-        args: [FLOW_STORAGE_KEY, flow],
+        func: postFlowToApi,
+        args: [FLOWS_API, flow],
       }),
     )
-    .then((results) => Boolean(results[0]?.result))
-    .catch(() => false);
+    .then((results) => {
+      const payload = results[0]?.result as
+        | { ok?: boolean; error?: string }
+        | undefined;
+      return { ok: Boolean(payload?.ok), error: payload?.error };
+    })
+    .catch(() => ({ ok: false as const }));
 
-  // Leave the helper tab; the finished-flow tab will be focused separately.
   try {
     await chrome.tabs.remove(tabId);
   } catch {
     // ignore
   }
-  return ok;
+  return result;
 }
 
 function waitForTabComplete(tabId: number): Promise<void> {
@@ -237,28 +256,37 @@ function waitForTabComplete(tabId: number): Promise<void> {
   });
 }
 
-function upsertFlowInLocalStorage(key: string, flow: Flow): boolean {
+async function postFlowToApi(
+  apiUrl: string,
+  flow: Flow,
+): Promise<{ ok: boolean; error?: string }> {
   try {
-    const raw = localStorage.getItem(key);
-    let flows: Flow[] = [];
-    if (raw) {
-      try {
-        flows = JSON.parse(raw) as Flow[];
-        if (!Array.isArray(flows)) flows = [];
-      } catch {
-        flows = [];
-      }
+    const response = await fetch(apiUrl, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(flow),
+    });
+    if (response.status === 401) {
+      return {
+        ok: false,
+        error: "Sign in to Understudy at localhost:3000, then try again.",
+      };
     }
-    const idx = flows.findIndex((f) => f.id === flow.id);
-    if (idx >= 0) flows[idx] = flow;
-    else flows.unshift(flow);
-    localStorage.setItem(key, JSON.stringify(flows));
-    return true;
-  } catch {
-    return false;
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as
+        | { error?: string }
+        | null;
+      return { ok: false, error: body?.error ?? `Save failed (${response.status})` };
+    }
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Network error",
+    };
   }
 }
-
 async function setMode(
   mode: RecordingSessionState["mode"],
 ): Promise<RecordingSessionState> {

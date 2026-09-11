@@ -26,9 +26,9 @@ Watch mode rebuilds `dist/` on save. Click **Reload** on the extension card afte
 | Background SW | Recording session state (`chrome.storage.session`) |
 | Content script | Floating recording bar, hover outline, click/value capture |
 
-Session state is demo-local during teaching. **Save check** converts the session into a Flow, writes it into the web app `localStorage` (`understudy.flows`), and opens `/flows/{id}/verify` for replay-before-save.
+Session state lives in `chrome.storage.session` during teaching. **Save check** converts the session into a Flow, `POST`s it to `http://localhost:3000/api/flows` (Supabase, cookie session), and opens `/flows/{id}/verify` for replay-before-save.
 
-Teach on `http://localhost:3000/...` so the extension can write into the same origin the web app reads.
+Sign in to Understudy in Chrome first, and teach on `http://localhost:3000/...` so the content script can call the API with credentials.
 
 ## Scripts
 

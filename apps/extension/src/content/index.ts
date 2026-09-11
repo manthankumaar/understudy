@@ -1,8 +1,4 @@
-import {
-  DEMO_FLOWS,
-  FLOW_STORAGE_KEY,
-  type Flow,
-} from "@understudy/domain";
+import type { Flow } from "@understudy/domain";
 import type { ExtensionMessage, RecordingSessionState } from "../shared/messages";
 import { EMPTY_SESSION, isExtensionMessage } from "../shared/messages";
 import { mountRecordingOverlay } from "./overlay";
@@ -79,27 +75,32 @@ function showSavedBanner(flowName: string): void {
   window.setTimeout(() => banner.remove(), 5000);
 }
 
-function persistFlowLocally(flow: Flow): boolean {
+async function persistFlowViaApi(flow: Flow): Promise<{ ok: boolean; error?: string }> {
   try {
-    const raw = window.localStorage.getItem(FLOW_STORAGE_KEY);
-    let flows: Flow[] = [];
-    if (!raw) {
-      flows = structuredClone(DEMO_FLOWS);
-    } else {
-      try {
-        const parsed = JSON.parse(raw) as Flow[];
-        flows = Array.isArray(parsed) ? parsed : structuredClone(DEMO_FLOWS);
-      } catch {
-        flows = structuredClone(DEMO_FLOWS);
-      }
+    const response = await fetch("/api/flows", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(flow),
+    });
+    if (response.status === 401) {
+      return {
+        ok: false,
+        error: "Sign in to Understudy in this browser, then try Save check again.",
+      };
     }
-    const idx = flows.findIndex((f) => f.id === flow.id);
-    if (idx >= 0) flows[idx] = flow;
-    else flows.unshift(flow);
-    window.localStorage.setItem(FLOW_STORAGE_KEY, JSON.stringify(flows));
-    return true;
-  } catch {
-    return false;
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as
+        | { error?: string }
+        | null;
+      return { ok: false, error: body?.error ?? `Save failed (${response.status})` };
+    }
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Could not reach Understudy API",
+    };
   }
 }
 
@@ -201,9 +202,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message.type === "PERSIST_FLOW") {
     const flow = message.payload as Flow;
-    const ok = persistFlowLocally(flow);
-    if (ok) showSavedBanner(flow.name);
-    sendResponse({ ok });
+    void persistFlowViaApi(flow).then((result) => {
+      if (result.ok) showSavedBanner(flow.name);
+      sendResponse(result);
+    });
     return true;
   }
 
