@@ -22,7 +22,7 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>;
 
 export function SignUpForm() {
-  const { signUp, continueWithDemo, user, loading, demoEnabled } = useAuth();
+  const { signUp, user, loading } = useAuth();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
 
@@ -32,7 +32,9 @@ export function SignUpForm() {
   });
 
   useEffect(() => {
-    if (!loading && user) router.replace("/dashboard");
+    if (!loading && user) {
+      router.replace(user.onboarded ? "/dashboard" : "/onboarding");
+    }
   }, [loading, user, router]);
 
   async function onSubmit(values: FormValues) {
@@ -43,7 +45,7 @@ export function SignUpForm() {
         router.push(`/check-email?email=${encodeURIComponent(result.email)}`);
         return;
       }
-      window.location.assign("/dashboard"); // eslint-disable-line @next/next/no-location-assign-relative-destination -- auth cookie handoff
+      window.location.assign("/onboarding"); // eslint-disable-line @next/next/no-location-assign-relative-destination -- auth cookie handoff
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create account.");
     }
@@ -62,21 +64,7 @@ export function SignUpForm() {
       </p>
 
       <div className="mt-8 space-y-3">
-        <GoogleButton next="/dashboard" label="Continue with Google" />
-        {demoEnabled ? (
-          <Button
-            type="button"
-            variant="secondary"
-            className="w-full"
-            size="lg"
-            onClick={async () => {
-              await continueWithDemo();
-              router.push("/dashboard");
-            }}
-          >
-            Continue with demo workspace
-          </Button>
-        ) : null}
+        <GoogleButton next="/onboarding" label="Continue with Google" />
       </div>
 
       <div className="my-6 flex items-center gap-3 text-xs text-ink-subtle">

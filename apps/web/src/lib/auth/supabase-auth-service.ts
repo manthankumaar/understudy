@@ -2,7 +2,6 @@ import type { AuthService, UserProfile } from "@understudy/domain";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { loadUserProfile } from "@/lib/auth/load-profile";
-import { demoAuthService } from "@/lib/auth/demo-auth-service";
 
 function siteOrigin() {
   if (typeof window !== "undefined") return window.location.origin;
@@ -21,7 +20,7 @@ function profileFromAuthUser(user: User): UserProfile {
       "User",
     avatarUrl: typeof meta.avatar_url === "string" ? meta.avatar_url : undefined,
     isDemo: false,
-    onboarded: true,
+    onboarded: false,
     createdAt: user.created_at,
   };
 }
@@ -53,12 +52,7 @@ export const supabaseAuthService: AuthService = {
       data: { session },
     } = await supabase.auth.getSession();
 
-    if (!session?.user) {
-      if (process.env.NEXT_PUBLIC_ENABLE_DEMO_AUTH === "true") {
-        return demoAuthService.getSession();
-      }
-      return null;
-    }
+    if (!session?.user) return null;
 
     const fallback = profileFromAuthUser(session.user);
     return withTimeout(loadUserProfile(session.user), 1500, fallback);
@@ -73,7 +67,6 @@ export const supabaseAuthService: AuthService = {
     if (error) throw new Error(error.message);
     if (!data.user) throw new Error("Sign in failed.");
 
-    // Critical path: return now so the UI can redirect. Profile can catch up later.
     const quick = profileFromAuthUser(data.user);
     void loadUserProfile(data.user).catch(() => undefined);
     return quick;
@@ -104,14 +97,11 @@ export const supabaseAuthService: AuthService = {
   async signOut() {
     const supabase = createClient();
     await supabase.auth.signOut();
-    if (process.env.NEXT_PUBLIC_ENABLE_DEMO_AUTH === "true") {
-      await demoAuthService.signOut();
-    }
   },
 
   async signInWithGoogle(redirectTo) {
     const supabase = createClient();
-    const next = redirectTo ?? "/dashboard";
+    const next = redirectTo ?? "/onboarding";
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
@@ -128,7 +118,6 @@ export const supabaseAuthService: AuthService = {
         : error.message;
       throw new Error(message);
     }
-    // Some environments return the URL without auto-navigating.
     if (data?.url && typeof window !== "undefined") {
       window.location.assign(data.url);
     }
@@ -152,9 +141,6 @@ export const supabaseAuthService: AuthService = {
   },
 
   async continueWithDemo() {
-    if (process.env.NEXT_PUBLIC_ENABLE_DEMO_AUTH !== "true") {
-      throw new Error("Demo workspace is disabled.");
-    }
-    return demoAuthService.continueWithDemo();
+    throw new Error("Demo workspace is disabled. Sign in with email or Google.");
   },
 };

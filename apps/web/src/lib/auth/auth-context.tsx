@@ -13,22 +13,22 @@ import type { UserProfile } from "@understudy/domain";
 import { createClient } from "@/lib/supabase/client";
 import { loadUserProfile } from "@/lib/auth/load-profile";
 import { supabaseAuthService } from "@/lib/auth/supabase-auth-service";
-import { demoAuthService } from "@/lib/auth/demo-auth-service";
 
 type SignUpResult = UserProfile | { needsEmailConfirmation: true; email: string };
 
 interface AuthContextValue {
   user: UserProfile | null;
   loading: boolean;
+  /** True after the first auth+profile resolution (avoids onboarding flash). */
+  profileReady: boolean;
   signIn: (email: string, password: string) => Promise<UserProfile>;
   signUp: (name: string, email: string, password: string) => Promise<SignUpResult>;
   signOut: () => Promise<void>;
   signInWithGoogle: (redirectTo?: string) => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
   updatePassword: (password: string) => Promise<void>;
-  continueWithDemo: () => Promise<UserProfile>;
   refresh: () => Promise<void>;
-  demoEnabled: boolean;
+  setOnboarded: (value: boolean) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -45,7 +45,7 @@ function profileFromAuthUser(user: User): UserProfile {
       "User",
     avatarUrl: typeof meta.avatar_url === "string" ? meta.avatar_url : undefined,
     isDemo: false,
-    onboarded: true,
+    onboarded: false,
     createdAt: user.created_at,
   };
 }
@@ -53,11 +53,12 @@ function profileFromAuthUser(user: User): UserProfile {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
-  const demoEnabled = process.env.NEXT_PUBLIC_ENABLE_DEMO_AUTH === "true";
+  const [profileReady, setProfileReady] = useState(false);
 
   const refresh = useCallback(async () => {
     const session = await supabaseAuthService.getSession();
     setUser(session);
+    setProfileReady(true);
   }, []);
 
   useEffect(() => {
@@ -65,7 +66,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const supabase = createClient();
 
     const timeout = window.setTimeout(() => {
-      if (!cancelled) setLoading(false);
+      if (!cancelled) {
+        setLoading(false);
+        setProfileReady(true);
+      }
     }, 2500);
 
     const {
@@ -77,15 +81,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) return;
 
         if (event === "SIGNED_OUT" || !session?.user) {
-          void (async () => {
-            if (demoEnabled) {
-              const demo = await demoAuthService.getSession();
-              if (!cancelled) setUser(demo);
-            } else if (!cancelled) {
-              setUser(null);
-            }
-            if (!cancelled) setLoading(false);
-          })();
+          if (!cancelled) {
+            setUser(null);
+            setLoading(false);
+            setProfileReady(true);
+          }
           return;
         }
 
@@ -94,9 +94,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         void loadUserProfile(session.user)
           .then((profile) => {
-            if (!cancelled) setUser(profile);
+            if (!cancelled) {
+              setUser(profile);
+              setProfileReady(true);
+            }
           })
-          .catch(() => undefined);
+          .catch(() => {
+            if (!cancelled) setProfileReady(true);
+          });
       }, 0);
     });
 
@@ -105,30 +110,59 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       window.clearTimeout(timeout);
       subscription.unsubscribe();
     };
-  }, [demoEnabled]);
+  }, []);
 
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
       loading,
+      profileReady,
       refresh,
-      demoEnabled,
+      setOnboarded(value) {
+        setUser((prev) => (prev ? { ...prev, onboarded: value } : prev));
+      },
       async signIn(email, password) {
+        setProfileReady(false);
         const next = await supabaseAuthService.signIn(email, password);
         setUser(next);
         setLoading(false);
+        const {
+          data: { user: authUser },
+        } = await createClient().auth.getUser();
+        if (authUser) {
+          const profile = await loadUserProfile(authUser).catch(() => next);
+          setUser(profile);
+          setProfileReady(true);
+          return profile;
+        }
+        setProfileReady(true);
         return next;
       },
       async signUp(name, email, password) {
+        setProfileReady(false);
         const next = await supabaseAuthService.signUp(name, email, password);
-        if ("needsEmailConfirmation" in next) return next;
+        if ("needsEmailConfirmation" in next) {
+          setProfileReady(true);
+          return next;
+        }
         setUser(next);
         setLoading(false);
+        const {
+          data: { user: authUser },
+        } = await createClient().auth.getUser();
+        if (authUser) {
+          const profile = await loadUserProfile(authUser).catch(() => next);
+          setUser(profile);
+          setProfileReady(true);
+          return profile;
+        }
+        setProfileReady(true);
         return next;
       },
       async signOut() {
         await supabaseAuthService.signOut();
         setUser(null);
+        setProfileReady(true);
       },
       async signInWithGoogle(redirectTo) {
         await supabaseAuthService.signInWithGoogle(redirectTo);
@@ -139,14 +173,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       async updatePassword(password) {
         await supabaseAuthService.updatePassword(password);
       },
-      async continueWithDemo() {
-        const next = await supabaseAuthService.continueWithDemo();
-        setUser(next);
-        setLoading(false);
-        return next;
-      },
     }),
-    [user, loading, refresh, demoEnabled],
+    [user, loading, profileReady, refresh],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

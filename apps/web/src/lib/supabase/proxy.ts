@@ -50,8 +50,6 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith("/forgot-password") ||
     pathname.startsWith("/check-email");
 
-  const demoEnabled = process.env.NEXT_PUBLIC_ENABLE_DEMO_AUTH === "true";
-
   let userId: string | null = null;
   if (isProtected || isAuthPage) {
     const {
@@ -60,7 +58,7 @@ export async function updateSession(request: NextRequest) {
     userId = user?.id ?? null;
   }
 
-  if (isProtected && !userId && !demoEnabled) {
+  if (isProtected && !userId) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/sign-in";
     redirectUrl.searchParams.set("next", pathname);

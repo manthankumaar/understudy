@@ -21,7 +21,7 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>;
 
 export function SignInForm() {
-  const { signIn, continueWithDemo, user, loading, demoEnabled } = useAuth();
+  const { signIn, user, loading } = useAuth();
   const router = useRouter();
   const params = useSearchParams();
   const nextPath = params.get("next") ?? "/dashboard";
@@ -35,26 +35,10 @@ export function SignInForm() {
     resolver: zodResolver(schema),
     defaultValues: { email: "", password: "" },
   });
-  const [demoPending, setDemoPending] = useState(false);
 
   useEffect(() => {
-    if (!loading && user && !user.isDemo) router.replace(nextPath);
-    if (!loading && user?.isDemo) router.replace("/dashboard");
+    if (!loading && user) router.replace(nextPath);
   }, [loading, user, router, nextPath]);
-
-  useEffect(() => {
-    if (params.get("demo") === "1" && demoEnabled) {
-      void (async () => {
-        setDemoPending(true);
-        try {
-          await continueWithDemo();
-          router.replace("/dashboard");
-        } finally {
-          setDemoPending(false);
-        }
-      })();
-    }
-  }, [params, continueWithDemo, router, demoEnabled]);
 
   async function onSubmit(values: FormValues) {
     setError(null);
@@ -64,19 +48,6 @@ export function SignInForm() {
       window.location.assign(target);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not sign in.");
-    }
-  }
-
-  async function onDemo() {
-    setDemoPending(true);
-    setError(null);
-    try {
-      await continueWithDemo();
-      router.push("/dashboard");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Demo workspace unavailable.");
-    } finally {
-      setDemoPending(false);
     }
   }
 
@@ -92,18 +63,6 @@ export function SignInForm() {
 
       <div className="mt-8 space-y-3">
         <GoogleButton next={nextPath} />
-        {demoEnabled ? (
-          <Button
-            type="button"
-            variant="secondary"
-            className="w-full"
-            size="lg"
-            onClick={onDemo}
-            disabled={demoPending}
-          >
-            {demoPending ? "Opening demo…" : "Continue with demo workspace"}
-          </Button>
-        ) : null}
       </div>
 
       <div className="my-6 flex items-center gap-3 text-xs text-ink-subtle">

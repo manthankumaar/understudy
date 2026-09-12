@@ -27,7 +27,7 @@ export function mapUserToProfile(
       profile?.avatar_url ??
       (typeof meta.avatar_url === "string" ? meta.avatar_url : undefined),
     isDemo: false,
-    onboarded: profile?.onboarded ?? true,
+    onboarded: profile?.onboarded ?? false,
     createdAt: profile?.created_at ?? user.created_at,
   };
 }
