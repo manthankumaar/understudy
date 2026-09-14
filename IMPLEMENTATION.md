@@ -70,7 +70,11 @@ understudy/
 
 - [x] Extension shell + recording UX (popup, bar, outline, click/value capture)
 - [x] Demo replay engine wiring (`@understudy/automation-core`, Run now)
-- [x] Persist taught flows from extension → web app (localStorage)
+- [x] Persist taught flows from extension → web app (Supabase via `/api/flows`)
+- [x] Supabase Postgres flows/runs + RLS + per-user seed
+- [x] Real Supabase auth only (no demo-workspace bypass)
+- [x] SaaS first-run onboarding (gated until `profiles.onboarded`)
+- [x] Marketing product journey showcase (`#journey`)
 - [x] Verify / replay before save (`/flows/[id]/verify`)
 - [x] Reliability page (`/reliability` + eval harness)
 - [x] Settings page (scenario + extension tips)

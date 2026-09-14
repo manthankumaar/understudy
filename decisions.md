@@ -249,29 +249,15 @@ Broad site connector catalog.
 
 ## Decision 013: Postgres / Supabase deferred
 
-**Decision:**
-Defer hosted Postgres. Use in-memory + localStorage/IndexedDB adapters implementing repository interfaces.
-
-**Alternatives:**
-- Supabase from day one
-- SQLite via Turso
-- Prisma + local Postgres Docker
-
-**Reasoning:**
-Persistence is not the evaluation bottleneck; auth/DB setup time steals polish hours. Interfaces keep the migration path obvious.
-
-**Tradeoffs:**
-No multi-device sync; clearing storage resets demo state.
-
-**Cut:**
-Migrations, RLS policies, and hosted backups for v0.
+**Decision (superseded by Decision 022):**
+Originally deferred hosted Postgres in favor of localStorage adapters.
 
 ---
 
 ## Decision 014: Auth choice — Supabase Auth (email/password + Google)
 
 **Decision:**
-Use Supabase Auth with `@supabase/ssr` for production sessions: email/password, Google OAuth, password reset, and JWT-validated route protection via Next.js `proxy.ts` + `getClaims()`. Keep an optional `NEXT_PUBLIC_ENABLE_DEMO_AUTH` evaluator bypass. Do **not** introduce Auth0 — Supabase already unifies email and social providers under one session.
+Use Supabase Auth with `@supabase/ssr` for production sessions: email/password, Google OAuth, password reset, and JWT-validated route protection via Next.js `proxy.ts`. Do **not** use a localStorage demo-workspace bypass for product data.
 
 **Alternatives:**
 - Auth0 as IdP + Supabase as database only
@@ -279,13 +265,13 @@ Use Supabase Auth with `@supabase/ssr` for production sessions: email/password, 
 - Demo-only localStorage sessions
 
 **Reasoning:**
-The project is already connected to a Supabase workspace via MCP. Supabase Auth provides secure cookie sessions, Google OAuth, and recovery flows without a second identity vendor. Auth0 would duplicate identity, add another credentials surface, and slow the take-home without improving the product thesis.
+The project is already connected to a Supabase workspace. Supabase Auth provides secure cookie sessions, Google OAuth, and recovery flows without a second identity vendor.
 
 **Tradeoffs:**
 Google provider still requires Client ID/Secret configuration in the Supabase dashboard and Google Cloud Console. Email confirmation depends on project Auth settings.
 
 **Cut:**
-Auth0 / NextAuth dual-stack; enterprise SSO (SAML) for v0.
+Auth0 / NextAuth dual-stack; enterprise SSO (SAML) for v0; `NEXT_PUBLIC_ENABLE_DEMO_AUTH` product path.
 
 ---
 
@@ -490,3 +476,24 @@ Verify still uses the demo engine (not live DOM). Suite numbers are lab results.
 
 **Cut:**
 Full Playwright E2E gate in CI for v0.
+
+---
+
+## Decision 022: Supabase Postgres for flows and runs
+
+**Decision:**
+Persist flows and runs in Supabase Postgres (`public.flows`, `public.runs`) with composite primary keys `(user_id, id)`, RLS scoped to `auth.uid()`, and jsonb columns for nested domain documents. Seed starter fixtures once per user via `profiles.workspace_seeded`. Extension Save check uses authenticated `POST /api/flows` instead of page localStorage. Require real Supabase auth only.
+
+**Alternatives:**
+- Keep localStorage mock repositories
+- Fully normalized relational schema for every nested field/step
+- Service-role writes from the extension
+
+**Reasoning:**
+Evaluators need a real multi-session backend. Composite keys keep stable demo flow ids (`flow_supplier_inventory`) per user for the DemoAutomationEngine. jsonb preserves domain types without a multi-week schema redesign. Cookie-authenticated API keeps the extension on the same security model as the web app.
+
+**Tradeoffs:**
+jsonb is less queryable than normalized tables; DemoAutomationEngine still simulates pages rather than driving live Chrome DOM.
+
+**Cut:**
+Live Chrome driver, alarm scheduler, LLM recovery for this milestone.
