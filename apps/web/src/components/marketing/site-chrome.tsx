@@ -19,6 +19,9 @@ export function SiteHeader({ solid = false }: { solid?: boolean }) {
           <a href="#how" className="hover:text-ink">
             How it works
           </a>
+          <a href="#journey" className="hover:text-ink">
+            Journey
+          </a>
           <a href="#trust" className="hover:text-ink">
             Why trust
           </a>

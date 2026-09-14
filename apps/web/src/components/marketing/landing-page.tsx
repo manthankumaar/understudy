@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { SiteFooter, SiteHeader } from "@/components/marketing/site-chrome";
 import { ProductPreview } from "@/components/marketing/product-preview";
+import { ProductJourney } from "@/components/marketing/product-journey";
 
 const STEPS = [
   {
@@ -83,7 +84,7 @@ export function LandingPage() {
                   <Link href="/sign-up">Start teaching</Link>
                 </Button>
                 <Button asChild variant="secondary" size="lg">
-                  <a href="#demo">Watch the 60-second demo</a>
+                  <a href="#journey">See the product journey</a>
                 </Button>
               </div>
             </div>
@@ -110,6 +111,8 @@ export function LandingPage() {
             </div>
           </div>
         </section>
+
+        <ProductJourney />
 
         <section id="trust" className="px-6 py-20">
           <div className="mx-auto max-w-6xl">
@@ -177,19 +180,19 @@ export function LandingPage() {
               See a check refuse the wrong answer
             </h2>
             <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-white/70 md:text-base">
-              Enter the demo workspace, open the supplier portal, and trigger sold-out or
+              Sign in, open the supplier portal, and trigger sold-out or
               selector-drift scenarios. The product should feel careful — not clever.
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
               <Button asChild size="lg" variant="secondary">
-                <Link href="/sign-in?demo=1">Continue with demo workspace</Link>
+                <Link href="/sign-up">Create an account</Link>
               </Button>
               <Button
                 asChild
                 size="lg"
                 className="border border-white/20 bg-transparent text-white hover:bg-white/10"
               >
-                <Link href="/sign-up">Start teaching</Link>
+                <Link href="/sign-in">Sign in</Link>
               </Button>
             </div>
           </div>
