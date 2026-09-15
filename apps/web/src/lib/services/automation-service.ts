@@ -4,8 +4,8 @@ import {
   type AutomationProgressEvent,
   type ReplayScenario,
 } from "@understudy/automation-core";
-import { supabaseFlowRepository } from "@/lib/repositories/supabase-flow-repository";
-import { supabaseRunRepository } from "@/lib/repositories/supabase-run-repository";
+import { httpFlowRepository } from "@/lib/repositories/http-flow-repository";
+import { httpRunRepository } from "@/lib/repositories/http-run-repository";
 
 const SCENARIO_KEY = "understudy.demoScenario";
 
@@ -35,10 +35,9 @@ export function setDemoScenario(scenario: ReplayScenario): void {
 }
 
 export const automationService = createAutomationService({
-  flows: supabaseFlowRepository,
-  runs: supabaseRunRepository,
+  flows: httpFlowRepository,
+  runs: httpRunRepository,
   schedule: new DemoScheduleService(),
-  // Live pacing so Run now / Run again timestamps advance in the UI.
   instant: false,
   getScenario: () => getDemoScenario(),
 });

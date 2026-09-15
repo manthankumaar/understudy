@@ -1,47 +1,23 @@
 "use client";
 
-import { useState } from "react";
-import { useAuth } from "@/lib/auth/auth-context";
 import { Button } from "@/components/ui/button";
 
+/** Google OAuth deferred while auth runs on the Express API. */
 export function GoogleButton({
-  next = "/dashboard",
   label = "Continue with Google",
 }: {
   next?: string;
   label?: string;
 }) {
-  const { signInWithGoogle } = useAuth();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
   return (
     <div className="space-y-2">
-      <Button
-        type="button"
-        variant="secondary"
-        className="w-full"
-        size="lg"
-        disabled={pending}
-        onClick={async () => {
-          setPending(true);
-          setError(null);
-          try {
-            await signInWithGoogle(next);
-          } catch (err) {
-            setError(err instanceof Error ? err.message : "Google sign-in failed.");
-            setPending(false);
-          }
-        }}
-      >
+      <Button type="button" variant="secondary" className="w-full" size="lg" disabled>
         <GoogleIcon />
-        {pending ? "Redirecting…" : label}
+        {label}
       </Button>
-      {error ? (
-        <p className="text-xs text-status-quarantined" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <p className="text-xs text-ink-subtle">
+        Google sign-in is temporarily unavailable — use email and password.
+      </p>
     </div>
   );
 }

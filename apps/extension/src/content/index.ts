@@ -77,7 +77,7 @@ function showSavedBanner(flowName: string): void {
 
 async function persistFlowViaApi(flow: Flow): Promise<{ ok: boolean; error?: string }> {
   try {
-    const response = await fetch("/api/flows", {
+    const response = await fetch("http://localhost:4000/flows", {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },

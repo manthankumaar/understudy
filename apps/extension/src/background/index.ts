@@ -14,7 +14,8 @@ import {
 
 const STORAGE_KEY = "understudy.recordingSession";
 const WEB_APP_ORIGIN = "http://localhost:3000";
-const FLOWS_API = `${WEB_APP_ORIGIN}/api/flows`;
+const API_ORIGIN = "http://localhost:4000";
+const FLOWS_API = `${API_ORIGIN}/flows`;
 
 async function loadState(): Promise<RecordingSessionState> {
   const result = await chrome.storage.session.get(STORAGE_KEY);
