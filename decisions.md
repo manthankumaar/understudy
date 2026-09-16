@@ -497,3 +497,23 @@ jsonb is less queryable than normalized tables; DemoAutomationEngine still simul
 
 **Cut:**
 Live Chrome driver, alarm scheduler, LLM recovery for this milestone.
+
+---
+
+## Decision 023: Express API owns auth and data access
+
+**Decision:**
+Introduce `apps/api` (Express + Node + TypeScript). Auth is email/password with httpOnly session cookies (`express-session` + `connect-pg-simple`) and bcrypt password hashes on `profiles`. Flows/runs/seed/onboarding are Express routes. Next.js talks to the API through a same-origin `/backend/*` rewrite so the Chrome extension can reuse cookies. Direct Postgres via `DATABASE_URL` (local Docker by default; optional Supabase connection string). Remove `@supabase/ssr` / `@supabase/supabase-js` from the web app. Google OAuth deferred.
+
+**Alternatives:**
+- Keep Supabase Auth + only move data APIs to Express
+- Call Supabase Data API from Express with the service role
+
+**Reasoning:**
+A conventional Node backend matches the take-home expectation of a separable API, removes client-side Supabase coupling, and keeps first-party cookies for the extension teaching path.
+
+**Tradeoffs:**
+Operators must run Postgres + API + web. Password reset and Google OAuth need follow-up work.
+
+**Cut:**
+Google OAuth, transactional email, dropping physical Postgres hosting options.

@@ -12,97 +12,88 @@ The dangerous browser automation failure is not a crash — it is a **successful
 
 ## Run the whole demo (one time)
 
-Prereqs: Node 20+, Chrome, Supabase project credentials in `apps/web/.env.local`.
+Prereqs: Node 20+, Chrome, Docker (for local Postgres).
 
 ```bash
 # 1. Install
 npm install
 
-# 2. Env (apps/web/.env.local)
-# NEXT_PUBLIC_SUPABASE_URL=...
-# NEXT_PUBLIC_SUPABASE_ANON_KEY=...
-# NEXT_PUBLIC_ENABLE_DEMO_AUTH=false
+# 2. Start Postgres
+docker compose up -d
 
-# 3. Start web + extension build (two terminals)
-npm run dev                 # → http://localhost:3000
-npm run dev:extension       # → apps/extension/dist (watch)
+# 3. Env
+# apps/api/.env — DATABASE_URL for local Docker (see .env.example)
+# apps/web/.env.local — NEXT_PUBLIC_API_URL=http://localhost:4000
+
+# 4. Three terminals
+npm run dev:api             # Express → http://localhost:4000
+npm run dev                 # Next → http://localhost:3000 (proxies /backend → :4000)
+npm run dev:extension       # apps/extension/dist (watch)
 ```
 
 ### Product path (web)
 
-1. Open [http://localhost:3000](http://localhost:3000) → **Create an account** or **Sign in** (email/Google)
-2. Complete **first-run setup** (welcome → goal → extension → practice → dashboard)
-3. First login also seeds **Supplier Inventory** (+ other starter checks) into Postgres for your user
-4. Dashboard → **Supplier Inventory** → scenario **Sold out** → **Run now**
-5. On the run: map **Treat “Sold out” as 0**, or confirm recovery with **Looks right**
-6. Open [/reliability](http://localhost:3000/reliability) — silent wrong rate should be **0%**
+1. Open [http://localhost:3000](http://localhost:3000) → **Create an account** (email/password)
+2. Complete **first-run setup** → dashboard
+3. Workspace seeds **Supplier Inventory** into Postgres for your user
+4. **Sold out** scenario → **Run now** → quarantine / map as 0
+5. Open [/reliability](http://localhost:3000/reliability)
 
-Marketing: the landing page **#journey** section walks Teach → Verify → Run → Refuse → Reliability.
+Marketing: landing **#journey** walks Teach → Verify → Run → Refuse → Reliability.
+
 ### Teaching path (Chrome extension)
 
-1. Sign in to Understudy in Chrome first (cookies required for Save check)
-2. `chrome://extensions` → Developer mode → **Load unpacked** → `apps/extension/dist`
-3. Open [http://localhost:3000/demo/supplier](http://localhost:3000/demo/supplier)
-4. Popup → **Start teaching** → click through → **Track value** → **Save check**
-5. Extension POSTs the flow to `/api/flows` (Supabase) → opens `/flows/{id}/verify`
-6. **Replay now** → **Save check**
+1. Sign in at localhost:3000 first (session cookie)
+2. Load unpacked extension from `apps/extension/dist`
+3. Teach on `/demo/supplier` → **Save check** → `POST http://localhost:4000/flows`
+4. Verify → **Replay now** → **Save check**
 
 ## Architecture
 
 ```
-Web App (Next.js)
-        │
- Domain services + repositories (interfaces)
-        │
- Supabase Postgres (flows, runs, profiles) + Auth
-        │
-@understudy/automation-core (DemoAutomationEngine → BrowserDriver)
-
-Chrome extension (MV3)
-  Recorder → session → Save check → POST /api/flows → verify → dashboard
+Web App (Next.js)  ──/backend/*──►  Express API (apps/api)
+                                         │
+                                   Postgres (Docker or Supabase)
+Chrome extension ──credentials──►  /backend/flows (same-origin rewrite)
 ```
 
 ## What is real today
 
 **REAL**
-- Monorepo, design system, domain contracts
-- Supabase Auth (email/password, Google OAuth, reset, route protection)
-- Flows + runs persisted in Postgres with RLS (`user_id = auth.uid()`)
-- Dashboard / flow / run UX with explainable recovery + quarantine
+- Express API owns auth (session cookies + bcrypt) and flows/runs CRUD
+- Postgres persistence (local Docker by default; optional Supabase `DATABASE_URL`)
+- Dashboard / flow / run UX, onboarding, reliability suite
 - Chrome extension teaching → authenticated API save
-- DemoAutomationEngine + live Run now / Run again
-- Reliability suite (deterministic eval harness)
+- DemoAutomationEngine for run simulation
 
 **DEMO / STUB**
-- Run execution still uses in-memory page snapshots (not live Chrome DOM replay)
-- Scheduler intent only (no Chrome alarms yet)
-- No LLM recovery
+- In-memory page snapshots (not live Chrome DOM)
+- Google OAuth deferred
+- Password-reset email not wired
+- No Chrome alarm scheduler / LLM recovery
 
 ## Authentication
 
-See [docs/GOOGLE_OAUTH_SETUP.md](./docs/GOOGLE_OAUTH_SETUP.md).
+Email/password via Express. Google OAuth is temporarily disabled in the UI.
 
 ```bash
+# apps/api/.env
+DATABASE_URL=postgresql://understudy:understudy@127.0.0.1:5434/understudy
+SESSION_SECRET=...
+
 # apps/web/.env.local
-NEXT_PUBLIC_SUPABASE_URL=...
-NEXT_PUBLIC_SUPABASE_ANON_KEY=...
-NEXT_PUBLIC_ENABLE_DEMO_AUTH=false
+NEXT_PUBLIC_API_URL=http://localhost:4000
+API_ORIGIN=http://localhost:4000
 ```
 
 ## Testing
 
 ```bash
-npm test                  # domain + automation-core + ui
+npm test
 npm run typecheck
-npm run lint
-npx playwright install chromium   # once
-npm run test:e2e                  # auth gate smoke
+npm run test:e2e
 ```
 
 ## Decisions
 
 See [decisions.md](./decisions.md) and [IMPLEMENTATION.md](./IMPLEMENTATION.md).
-
-## Future work
-
-Live Chrome driver, Chrome alarm scheduler, LLM-assisted recovery, normalized relational field tables.

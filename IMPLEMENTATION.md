@@ -75,6 +75,7 @@ understudy/
 - [x] Real Supabase auth only (no demo-workspace bypass)
 - [x] SaaS first-run onboarding (gated until `profiles.onboarded`)
 - [x] Marketing product journey showcase (`#journey`)
+- [x] Express API (`apps/api`) owns auth + flows/runs (no Supabase JS in web)
 - [x] Verify / replay before save (`/flows/[id]/verify`)
 - [x] Reliability page (`/reliability` + eval harness)
 - [x] Settings page (scenario + extension tips)

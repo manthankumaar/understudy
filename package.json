@@ -8,11 +8,13 @@
   ],
   "scripts": {
     "dev": "npm run dev -w @understudy/web",
+    "dev:api": "npm run dev -w @understudy/api",
     "dev:extension": "npm run dev -w @understudy/extension",
     "build": "npm run build -w @understudy/web",
+    "build:api": "npm run build -w @understudy/api",
     "build:extension": "npm run build -w @understudy/extension",
     "lint": "npm run lint -w @understudy/web",
-    "typecheck": "npm run typecheck -w @understudy/web && npm run typecheck -w @understudy/domain && npm run typecheck -w @understudy/shared && npm run typecheck -w @understudy/ui && npm run typecheck -w @understudy/automation-core && npm run typecheck -w @understudy/extension",
+    "typecheck": "npm run typecheck -w @understudy/web && npm run typecheck -w @understudy/api && npm run typecheck -w @understudy/domain && npm run typecheck -w @understudy/shared && npm run typecheck -w @understudy/ui && npm run typecheck -w @understudy/automation-core && npm run typecheck -w @understudy/extension",
     "test": "npm run test -w @understudy/domain && npm run test -w @understudy/automation-core && npm run test -w @understudy/ui",
     "test:e2e": "npm run test:e2e -w @understudy/web",
     "format": "prettier --write ."
