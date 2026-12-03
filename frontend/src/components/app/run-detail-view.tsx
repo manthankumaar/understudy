@@ -14,12 +14,14 @@ import {
 import { ArrowLeft, Play } from "lucide-react";
 import type { FlowStatus, Run } from "@understudy/domain";
 import {
+  acceptFoundValue,
   approveSoldOutMapping,
   confirmRecovery,
   getRunDetail,
   keepUnresolved,
   runFlowNow,
 } from "@/lib/services/flow-service";
+import { parseNumber, primaryNumericText } from "@understudy/domain";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -57,13 +59,20 @@ export function RunDetailView({
     onSuccess: invalidateFlow,
   });
 
+  const acceptMutation = useMutation({
+    mutationFn: ({ fieldId, foundRaw }: { fieldId: string; foundRaw: string }) =>
+      acceptFoundValue(flowId, fieldId, foundRaw),
+    onSuccess: invalidateFlow,
+  });
+
   const confirmRecoveryMutation = useMutation({
     mutationFn: (fieldId?: string) => confirmRecovery(flowId, fieldId),
     onSuccess: invalidateFlow,
   });
 
   const keepUnresolvedMutation = useMutation({
-    mutationFn: () => keepUnresolved(flowId),
+    mutationFn: (input?: { fieldId: string; foundRaw: string }) =>
+      keepUnresolved(flowId, input?.fieldId, input?.foundRaw),
     onSuccess: invalidateFlow,
   });
 
@@ -119,7 +128,9 @@ export function RunDetailView({
 
   const { flow, run } = data;
   const isLive = run.status === "running";
-  const violation = run.results.find((r) => r.violation)?.violation;
+  const violations = run.results
+    .map((result) => result.violation)
+    .filter((item): item is NonNullable<typeof item> => Boolean(item));
   const recoveredResult = run.results.find((r) => r.recovery);
   const recovery =
     run.status === "recovered"
@@ -292,40 +303,73 @@ export function RunDetailView({
             />
           ) : null}
 
-          {violation ? (
-            <ContractViolationCard
-              violation={violation}
-              actions={
-                <>
-                  <Button
-                    size="sm"
-                    onClick={() => mapMutation.mutate(violation.fieldId)}
-                    disabled={mapMutation.isPending || mapMutation.isSuccess}
-                  >
-                    {mapMutation.isSuccess
-                      ? "Mapping saved"
-                      : `Treat “${violation.foundRaw}” as 0`}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => keepUnresolvedMutation.mutate()}
-                    disabled={
-                      keepUnresolvedMutation.isPending ||
-                      keepUnresolvedMutation.isSuccess
+          {violations.length > 0
+            ? violations.map((violation) => {
+                const token =
+                  primaryNumericText(violation.foundRaw) ?? violation.foundRaw;
+                const numeric = parseNumber(token);
+                return (
+                  <ContractViolationCard
+                    key={violation.fieldId}
+                    violation={violation}
+                    actions={
+                      <>
+                        {numeric != null ? (
+                          <Button
+                            size="sm"
+                            onClick={() =>
+                              acceptMutation.mutate({
+                                fieldId: violation.fieldId,
+                                foundRaw: violation.foundRaw,
+                              })
+                            }
+                            disabled={
+                              acceptMutation.isPending ||
+                              (acceptMutation.isSuccess &&
+                                acceptMutation.variables?.fieldId ===
+                                  violation.fieldId)
+                            }
+                          >
+                            {acceptMutation.isSuccess &&
+                            acceptMutation.variables?.fieldId === violation.fieldId
+                              ? "Accepted"
+                              : `Accept “${token}”`}
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            onClick={() => mapMutation.mutate(violation.fieldId)}
+                            disabled={mapMutation.isPending || mapMutation.isSuccess}
+                          >
+                            {mapMutation.isSuccess
+                              ? "Mapping saved"
+                              : `Treat “${violation.foundRaw}” as 0`}
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            keepUnresolvedMutation.mutate({
+                              fieldId: violation.fieldId,
+                              foundRaw: violation.foundRaw,
+                            })
+                          }
+                          disabled={keepUnresolvedMutation.isPending}
+                        >
+                          Keep unresolved
+                        </Button>
+                        <Button size="sm" variant="ghost" asChild>
+                          <Link href={`/flows/${flowId}?tab=automation`}>
+                            Repair check
+                          </Link>
+                        </Button>
+                      </>
                     }
-                  >
-                    {keepUnresolvedMutation.isSuccess
-                      ? "Left unresolved"
-                      : "Keep unresolved"}
-                  </Button>
-                  <Button size="sm" variant="ghost" asChild>
-                    <Link href={`/flows/${flowId}?tab=automation`}>Repair check</Link>
-                  </Button>
-                </>
-              }
-            />
-          ) : null}
+                  />
+                );
+              })
+            : null}
         </div>
       </div>
     </div>

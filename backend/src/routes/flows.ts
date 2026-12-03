@@ -1,5 +1,9 @@
 import { Router } from "express";
-import type { Flow } from "@understudy/domain";
+import {
+  nextRunAfterResume,
+  statusAfterResume,
+  type Flow,
+} from "@understudy/domain";
 import { pool } from "../db.js";
 import { rowToFlow, type FlowRow } from "../lib/mappers.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -191,6 +195,40 @@ flowsRouter.post("/:id/pause", async (req, res, next) => {
       return;
     }
     res.json({ flow: rowToFlow(rows[0]) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+flowsRouter.post("/:id/resume", async (req, res, next) => {
+  try {
+    const existing = await pool.query<FlowRow>(
+      `select * from flows where user_id = $1 and id = $2`,
+      [req.user!.id, req.params.id],
+    );
+    if (!existing.rows[0]) {
+      res.status(404).json({ error: "Flow not found" });
+      return;
+    }
+
+    const flow = rowToFlow(existing.rows[0]);
+    if (flow.status !== "paused") {
+      res.json({ flow });
+      return;
+    }
+
+    const status = statusAfterResume(flow);
+    const next = nextRunAfterResume(flow.schedule);
+    const { rows } = await pool.query<FlowRow>(
+      `update flows
+         set status = $3,
+             next_run_at = $4,
+             updated_at = now()
+       where user_id = $1 and id = $2
+       returning *`,
+      [req.user!.id, req.params.id, status, next ? next.toISOString() : null],
+    );
+    res.json({ flow: rowToFlow(rows[0]!) });
   } catch (error) {
     next(error);
   }

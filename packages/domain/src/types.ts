@@ -73,6 +73,7 @@ export interface PlainLanguageStep {
     selectorHint?: string;
     url?: string;
     accessibleName?: string;
+    nearbyLabel?: string;
   };
 }
 

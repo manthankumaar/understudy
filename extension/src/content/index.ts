@@ -4,6 +4,7 @@ import { EMPTY_SESSION, isExtensionMessage } from "../shared/messages";
 import { API_ORIGIN } from "../shared/env";
 import { mountRecordingOverlay } from "./overlay";
 import { startInteractionCapture, stopInteractionCapture } from "./capture";
+import { clickLive, extractLive } from "./replay";
 
 let state: RecordingSessionState = EMPTY_SESSION;
 let teardownOverlay: (() => void) | null = null;
@@ -123,13 +124,21 @@ function disposeOrphanedContentScript(): void {
   showReloadBanner();
 }
 
-const PAGE_MESSAGE_TYPES = new Set(["PING", "START_TEACHING", "GET_STATE"]);
+const PAGE_MESSAGE_TYPES = new Set([
+  "PING",
+  "START_TEACHING",
+  "GET_STATE",
+  "REPLAY_NAVIGATE",
+  "REPLAY_CLICK",
+  "REPLAY_EXTRACT",
+  "REPLAY_FINISH",
+]);
 
 type PageBridgeRequest = {
   source?: string;
   type?: string;
   requestId?: string;
-  payload?: { flowName?: string };
+  payload?: unknown;
 };
 
 function replyToPage(
@@ -155,10 +164,10 @@ function onPageMessage(event: MessageEvent<PageBridgeRequest>): void {
     return;
   }
 
-  const message: ExtensionMessage =
-    data.type === "START_TEACHING"
-      ? { type: "START_TEACHING", payload: data.payload }
-      : { type: data.type as "PING" | "GET_STATE" };
+  const message = {
+    type: data.type,
+    payload: data.payload,
+  } as ExtensionMessage;
 
   void chrome.runtime
     .sendMessage(message)
@@ -279,6 +288,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (result.ok) showSavedBanner(flow.name);
       sendResponse(result);
     });
+    return true;
+  }
+
+  if (message.type === "REPLAY_EXTRACT") {
+    void extractLive(message.payload).then((result) => sendResponse(result));
+    return true;
+  }
+
+  if (message.type === "REPLAY_CLICK") {
+    void clickLive(message.payload).then((result) => sendResponse(result));
     return true;
   }
 

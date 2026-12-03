@@ -127,7 +127,8 @@ export function createAutomationService(
       });
 
       await options.runs.save(run);
-      const updated = applyRunToFlow(flow, run);
+      const latest = (await options.flows.getById(flowId)) ?? flow;
+      const updated = applyRunToFlow(latest, run);
       if (options.schedule) {
         const next = options.schedule.computeNextRun(updated, new Date());
         updated.nextRunAt = next ? next.toISOString() : null;

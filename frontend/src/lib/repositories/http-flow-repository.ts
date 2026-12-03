@@ -36,4 +36,11 @@ export const httpFlowRepository: FlowRepository = {
     });
     return data.flow;
   },
+
+  async resume(id) {
+    const data = await apiFetch<{ flow: Flow }>(`/flows/${id}/resume`, {
+      method: "POST",
+    });
+    return data.flow;
+  },
 };

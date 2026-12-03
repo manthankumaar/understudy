@@ -1,5 +1,10 @@
 import type { Flow, FlowRepository } from "@understudy/domain";
-import { DEMO_FLOWS, FLOW_STORAGE_KEY } from "@understudy/domain";
+import {
+  DEMO_FLOWS,
+  FLOW_STORAGE_KEY,
+  nextRunAfterResume,
+  statusAfterResume,
+} from "@understudy/domain";
 
 function seed(): Flow[] {
   return structuredClone(DEMO_FLOWS);
@@ -50,6 +55,17 @@ export const mockFlowRepository: FlowRepository = {
     if (!flow) throw new Error("Flow not found");
     flow.status = "paused";
     flow.nextRunAt = null;
+    write(flows);
+    return flow;
+  },
+  async resume(id) {
+    const flows = read();
+    const flow = flows.find((f) => f.id === id);
+    if (!flow) throw new Error("Flow not found");
+    if (flow.status !== "paused") return flow;
+    flow.status = statusAfterResume(flow);
+    const next = nextRunAfterResume(flow.schedule);
+    flow.nextRunAt = next ? next.toISOString() : null;
     write(flows);
     return flow;
   },

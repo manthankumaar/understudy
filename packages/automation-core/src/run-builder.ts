@@ -102,6 +102,13 @@ export function applyRunToFlow(flow: Flow, run: Run): Flow {
     if (!result) return field;
 
     if (result.status === "quarantined" || result.status === "failed") {
+      const resolvedByUser =
+        field.changeLabel?.startsWith("Accepted") ||
+        field.changeLabel?.startsWith("Unresolved") ||
+        field.changeLabel?.startsWith("Mapped");
+      if (resolvedByUser) return field;
+
+      const found = result.violation?.foundRaw;
       return {
         ...field,
         previousValue: field.latestValue,
@@ -113,20 +120,24 @@ export function applyRunToFlow(flow: Flow, run: Run): Flow {
         freshness: "fresh" as const,
         updatedAt: run.completedAt ?? run.startedAt,
         changeLabel:
-          result.status === "quarantined" ? "Result withheld" : "Extraction failed",
+          result.status === "quarantined"
+            ? found && found !== "(not found)"
+              ? `Unresolved · found “${found}”`
+              : "Result withheld"
+            : "Extraction failed",
       };
     }
 
     const nextValue = result.value;
     const prev = field.latestValue;
     let changeLabel = field.changeLabel;
-    if (
-      typeof nextValue === "number" &&
-      typeof prev === "number" &&
-      nextValue !== prev
-    ) {
-      const delta = nextValue - prev;
-      changeLabel = `${delta > 0 ? "↑" : "↓"} ${Math.abs(delta)} since last run`;
+    if (nextValue !== prev && prev != null && nextValue != null) {
+      if (typeof nextValue === "number" && typeof prev === "number") {
+        const delta = nextValue - prev;
+        changeLabel = `${delta > 0 ? "↑" : "↓"} ${Math.abs(delta)} since last run`;
+      } else {
+        changeLabel = "Changed since last run";
+      }
     }
 
     return {

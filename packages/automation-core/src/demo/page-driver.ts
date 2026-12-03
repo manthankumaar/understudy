@@ -86,4 +86,8 @@ export class DemoBrowserDriver implements BrowserDriver {
     }
     return { raw: find.element.text, find };
   }
+
+  async dispose(): Promise<void> {
+    // In-memory driver — nothing to close.
+  }
 }

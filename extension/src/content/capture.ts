@@ -3,6 +3,13 @@ import type {
   RecordedValueDraft,
   RecordingMode,
 } from "../shared/messages";
+import {
+  isVolatileValueText,
+  nearbyLabelFor,
+  resolveTrackedTarget,
+  stableCssPath,
+  visibleText,
+} from "./locator";
 
 type CaptureHandlers = {
   mode: Extract<RecordingMode, "recording" | "selecting_value">;
@@ -53,40 +60,14 @@ function placeOutline(el: Element): void {
 function readableName(el: Element): string {
   const html = el as HTMLElement;
   const aria = html.getAttribute("aria-label")?.trim();
-  if (aria) return aria;
-  const text = (html.innerText || html.textContent || "").replace(/\s+/g, " ").trim();
-  if (text) return text.slice(0, 80);
+  if (aria && !isVolatileValueText(aria)) return aria;
+  const label = nearbyLabelFor(el);
+  if (label) return label;
+  const text = visibleText(el);
+  if (text && !isVolatileValueText(text)) return text.slice(0, 80);
   const title = html.getAttribute("title")?.trim();
-  if (title) return title;
+  if (title && !isVolatileValueText(title)) return title;
   return html.tagName.toLowerCase();
-}
-
-function cssPathHint(el: Element): string {
-  const parts: string[] = [];
-  let node: Element | null = el;
-  let depth = 0;
-  while (node && depth < 4) {
-    let part = node.tagName.toLowerCase();
-    if (node.id) {
-      part += `#${node.id}`;
-      parts.unshift(part);
-      break;
-    }
-    const className =
-      typeof node.className === "string"
-        ? node.className
-            .trim()
-            .split(/\s+/)
-            .filter(Boolean)
-            .slice(0, 2)
-            .join(".")
-        : "";
-    if (className) part += `.${className}`;
-    parts.unshift(part);
-    node = node.parentElement;
-    depth += 1;
-  }
-  return parts.join(" > ");
 }
 
 function isOurUi(el: Element | null): boolean {
@@ -111,8 +92,6 @@ function onClick(event: MouseEvent): void {
   if (!target || isOurUi(target)) return;
 
   const now = new Date().toISOString();
-  const name = readableName(target);
-  const selectorHint = cssPathHint(target);
 
   // Only intercept the page while tagging a value — teaching must let
   // links/buttons navigate so the user can walk the real portal path.
@@ -121,36 +100,48 @@ function onClick(event: MouseEvent): void {
     event.stopPropagation();
     event.stopImmediatePropagation();
 
-    const rawText =
-      (target.textContent || "").replace(/\s+/g, " ").trim() || name;
+    const valueEl = resolveTrackedTarget(target);
+    const rawText = visibleText(valueEl);
+    const nearbyLabel = nearbyLabelFor(valueEl);
+    const name = guessFieldName(rawText, nearbyLabel, readableName(valueEl));
     active.onValue({
-      name: guessFieldName(rawText, name),
-      rawText,
-      selectorHint,
-      accessibleName: name,
+      name,
+      rawText: rawText || name,
+      selectorHint: stableCssPath(valueEl),
+      accessibleName: nearbyLabel || (isVolatileValueText(rawText) ? undefined : name),
+      nearbyLabel,
       timestamp: now,
     });
     return;
   }
 
+  const name = readableName(target);
   active.onStep({
     kind: "click",
     summary: `Clicked “${name.slice(0, 60)}”`,
-    selectorHint,
+    selectorHint: stableCssPath(target),
     accessibleName: name,
+    nearbyLabel: nearbyLabelFor(target),
     url: location.href,
     timestamp: now,
   });
 }
 
-function guessFieldName(rawText: string, fallback: string): string {
-  const lower = rawText.toLowerCase();
+function guessFieldName(
+  rawText: string,
+  nearbyLabel: string | undefined,
+  fallback: string,
+): string {
+  if (nearbyLabel && !isVolatileValueText(nearbyLabel)) {
+    return nearbyLabel.slice(0, 40);
+  }
+  const lower = `${rawText} ${fallback}`.toLowerCase();
   if (lower.includes("stock") || lower.includes("qty") || lower.includes("units")) {
     return "Stock";
   }
   if (rawText.includes("$") || lower.includes("price")) return "Price";
   if (lower.includes("sku")) return "SKU";
-  if (/^\d+(\.\d+)?$/.test(rawText.trim())) return "Value";
+  if (isVolatileValueText(rawText)) return "Value";
   return fallback.slice(0, 40) || "Tracked value";
 }
 

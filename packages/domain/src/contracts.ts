@@ -33,11 +33,68 @@ function detectType(raw: string): ValueType | "unknown" {
   return "text";
 }
 
-function parseNumber(raw: string): number | null {
+export function parseNumber(raw: string): number | null {
   const cleaned = raw.replace(/[$€£¥₹,\s]/g, "").trim();
   if (cleaned === "") return null;
   const n = Number(cleaned);
   return Number.isFinite(n) ? n : null;
+}
+
+const NUMERIC_TOKEN =
+  /[$€£¥₹]?\s*-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?/g;
+
+function numericScore(token: string): number {
+  const digits = token.replace(/[^\d]/g, "").length;
+  let score = digits;
+  if (token.includes(",")) score += 10;
+  if (token.includes(".")) score += 3;
+  if (/[$€£¥₹]/.test(token)) score += 5;
+  return score;
+}
+
+/** Pull the primary market/stock number out of mixed label+value text. */
+export function primaryNumericText(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const matches = [...trimmed.matchAll(NUMERIC_TOKEN)].map((match) =>
+    match[0].replace(/\s+/g, ""),
+  );
+  if (matches.length === 0) return null;
+
+  const detected = detectType(trimmed);
+  if (detected === "number" || detected === "currency") {
+    return matches[0] ?? null;
+  }
+
+  const meaningful = matches.filter((token) => {
+    const digits = token.replace(/[^\d]/g, "").length;
+    return digits >= 3 || token.includes(",") || token.includes(".");
+  });
+  if (meaningful.length === 0) return null;
+  return [...meaningful].sort((a, b) => numericScore(b) - numericScore(a))[0] ?? null;
+}
+
+export function contractAcceptingValue(
+  contract: ExtractionContract,
+  raw: string,
+): ExtractionContract {
+  const token = primaryNumericText(raw) ?? raw;
+  const n = parseNumber(token);
+  if (n === null) return contract;
+
+  const type: ExtractionContract["type"] =
+    contract.type === "currency" || /[$€£¥₹]/.test(raw) ? "currency" : "number";
+  const min =
+    contract.min != null && n < contract.min ? Math.min(0, Math.floor(n)) : (contract.min ?? 0);
+  const currentMax = contract.max ?? (type === "currency" ? 1_000_000 : 500);
+  const max = n > currentMax ? Math.ceil(Math.abs(n) * 10) : currentMax;
+
+  return {
+    ...contract,
+    type,
+    min,
+    max,
+  };
 }
 
 /**
@@ -70,40 +127,16 @@ export function validateContract(
 
   const detected = detectType(foundRaw);
 
-  if (contract.type === "number") {
-    if (detected !== "number" && detected !== "currency") {
+  if (contract.type === "number" || contract.type === "currency") {
+    const token = primaryNumericText(foundRaw);
+    const n = token ? parseNumber(token) : parseNumber(foundRaw);
+    if (n === null) {
       return {
         ok: false,
         reason: "type_mismatch",
         foundRaw,
         expectedSummary: summary,
       };
-    }
-    const n = parseNumber(foundRaw);
-    if (n === null) {
-      return { ok: false, reason: "type_mismatch", foundRaw, expectedSummary: summary };
-    }
-    if (contract.min !== undefined && n < contract.min) {
-      return { ok: false, reason: "out_of_range", foundRaw, expectedSummary: summary };
-    }
-    if (contract.max !== undefined && n > contract.max) {
-      return { ok: false, reason: "out_of_range", foundRaw, expectedSummary: summary };
-    }
-    return { ok: true, value: n, mapped: false };
-  }
-
-  if (contract.type === "currency") {
-    if (detected !== "currency" && detected !== "number") {
-      return {
-        ok: false,
-        reason: "type_mismatch",
-        foundRaw,
-        expectedSummary: summary,
-      };
-    }
-    const n = parseNumber(foundRaw);
-    if (n === null) {
-      return { ok: false, reason: "type_mismatch", foundRaw, expectedSummary: summary };
     }
     if (contract.min !== undefined && n < contract.min) {
       return { ok: false, reason: "out_of_range", foundRaw, expectedSummary: summary };

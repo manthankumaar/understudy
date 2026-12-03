@@ -29,6 +29,8 @@ export interface TargetLocator {
   url?: string;
   /** Free-text from the recorded plain-language step */
   summaryHint?: string;
+  /** 0-based index among matching live elements (feed slots, repeated cards). */
+  occurrence?: number;
 }
 
 export interface ElementSnapshot {
@@ -60,6 +62,8 @@ export interface BrowserDriver {
     find: FindResult;
   }>;
   getUrl(): string;
+  /** Release live tabs/resources after a run. Optional for in-memory drivers. */
+  dispose?(): Promise<void>;
 }
 
 export type AutomationProgressEvent =

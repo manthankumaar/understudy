@@ -15,7 +15,18 @@ export type ExtensionMessage =
   | { type: "STATE_CHANGED"; payload: RecordingSessionState }
   | { type: "PERSIST_FLOW"; payload: unknown }
   | { type: "FLOW_SAVED"; payload: { flowId: string; openUrl: string } }
-  | { type: "PING" };
+  | { type: "PING" }
+  | { type: "REPLAY_NAVIGATE"; payload: { url: string } }
+  | { type: "REPLAY_CLICK"; payload: ReplayLocator }
+  | { type: "REPLAY_EXTRACT"; payload: ReplayLocator }
+  | { type: "REPLAY_FINISH" };
+
+export type ReplayLocator = {
+  selectorHint?: string;
+  accessibleName?: string;
+  nearbyLabel?: string;
+  occurrence?: number;
+};
 
 export interface RecordedStepDraft {
   kind: "navigate" | "click" | "extract";
@@ -23,6 +34,7 @@ export interface RecordedStepDraft {
   url?: string;
   selectorHint?: string;
   accessibleName?: string;
+  nearbyLabel?: string;
   timestamp: string;
 }
 
@@ -31,6 +43,7 @@ export interface RecordedValueDraft {
   rawText: string;
   selectorHint?: string;
   accessibleName?: string;
+  nearbyLabel?: string;
   timestamp: string;
 }
 

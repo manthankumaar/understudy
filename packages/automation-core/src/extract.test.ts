@@ -42,6 +42,27 @@ describe("extractTrackedField", () => {
     expect(result.violation?.foundRaw).toBe("Sold out");
   });
 
+  it("extracts an index value from mixed card text", () => {
+    const field: TrackedField = {
+      ...stockField,
+      contract: { ...stockField.contract, max: 1_000_000 },
+    };
+    const result = extractTrackedField({
+      field,
+      raw: "NIFTY BANK 55,012.40 -42.50 (-0.08%)",
+      find: {
+        element: {
+          id: "1",
+          text: "NIFTY BANK 55,012.40 -42.50 (-0.08%)",
+          nearbyLabel: "NIFTY BANK",
+        },
+        recovered: false,
+      },
+    });
+    expect(result.status).toBe("ok");
+    expect(result.value).toBe(55012.4);
+  });
+
   it("marks recovered extractions values", () => {
     const result = extractTrackedField({
       field: stockField,
@@ -301,5 +322,44 @@ describe("run status + flow apply", () => {
     expect(next.trackedFields[0]?.latestValue).toBe(30);
     expect(next.status).toBe("healthy");
     expect(next.lastRunAt).toBe(run.completedAt);
+  });
+
+  it("does not overwrite a value the user already accepted", () => {
+    const flow = structuredClone(DEMO_FLOWS[0]);
+    flow.trackedFields[0] = {
+      ...flow.trackedFields[0]!,
+      latestValue: 24282.95,
+      status: "healthy",
+      changeLabel: "Accepted “24,282.95”",
+    };
+    const run: Run = {
+      id: "run_test",
+      flowId: flow.id,
+      status: "quarantined",
+      startedAt: new Date().toISOString(),
+      completedAt: new Date().toISOString(),
+      durationMs: 100,
+      steps: [],
+      results: [
+        {
+          fieldId: "field_stock",
+          fieldName: "Stock remaining",
+          value: null,
+          previousValue: 37,
+          status: "quarantined",
+          violation: {
+            fieldId: "field_stock",
+            fieldName: "Stock remaining",
+            expectedSummary: "Number · 0–500",
+            foundRaw: "24,282.95",
+            message: "out of range",
+          },
+        },
+      ],
+      summary: "withheld",
+    };
+    const next = applyRunToFlow(flow, run);
+    expect(next.trackedFields[0]?.latestValue).toBe(24282.95);
+    expect(next.trackedFields[0]?.changeLabel).toBe("Accepted “24,282.95”");
   });
 });

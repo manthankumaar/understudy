@@ -1,4 +1,4 @@
-import { validateContract } from "@understudy/domain";
+import { validateContract, primaryNumericText } from "@understudy/domain";
 import type {
   ContractViolation,
   ExtractedResult,
@@ -35,7 +35,11 @@ export function extractTrackedField(input: {
     };
   }
 
-  const validation = validateContract(raw, field.contract);
+  const candidate =
+    (field.contract.type === "number" || field.contract.type === "currency") && raw
+      ? (primaryNumericText(raw) ?? raw)
+      : raw;
+  const validation = validateContract(candidate, field.contract);
 
   if (!validation.ok) {
     const violation: ContractViolation = {
@@ -44,7 +48,10 @@ export function extractTrackedField(input: {
       expectedSummary: validation.expectedSummary,
       foundRaw: validation.foundRaw,
       nearbyLabel: find.element?.nearbyLabel ?? field.name,
-      message: "I found something unexpected and didn’t want to guess.",
+      message:
+        validation.reason === "out_of_range"
+          ? `I found “${validation.foundRaw}”, which is outside the expected ${validation.expectedSummary} range.`
+          : `I found “${validation.foundRaw}” and didn’t want to guess.`,
     };
     return {
       fieldId: field.id,

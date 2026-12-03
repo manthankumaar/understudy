@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateContract } from "./contracts";
+import { contractAcceptingValue, validateContract } from "./contracts";
 import type { ExtractionContract } from "./types";
 
 const stockContract: ExtractionContract = {
@@ -40,6 +40,26 @@ describe("validateContract", () => {
     const result = validateContract("9999", stockContract);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.reason).toBe("out_of_range");
+  });
+
+  it("extracts the index value from mixed label text", () => {
+    const result = validateContract(
+      "NIFTY 50 24,282.95 89.95 (0.37%)",
+      { ...stockContract, max: 1_000_000 },
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value).toBe(24282.95);
+  });
+
+  it("does not guess a ticker number from a label", () => {
+    const result = validateContract("NIFTY 50", stockContract);
+    expect(result.ok).toBe(false);
+  });
+
+  it("widens a contract to accept a found index value", () => {
+    const next = contractAcceptingValue(stockContract, "24,282.95");
+    expect(next.max).toBeGreaterThanOrEqual(24282.95);
+    expect(validateContract("24,282.95", next).ok).toBe(true);
   });
 
   it("allows null when nullable", () => {

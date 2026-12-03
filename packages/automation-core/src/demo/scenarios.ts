@@ -60,7 +60,7 @@ function priceElement(
 
 /**
  * In-memory supplier inventory page for the demo driver.
- * Mirrors apps/web supplier portal scenarios without depending on the DOM.
+ * Mirrors frontend supplier portal scenarios without depending on the DOM.
  */
 export function buildSupplierPage(scenario: ReplayScenario): DemoPageState {
   const elements: ElementSnapshot[] = [

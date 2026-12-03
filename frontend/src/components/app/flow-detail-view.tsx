@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FlowStatus, Run, Schedule } from "@understudy/domain";
 import type { ReplayScenario } from "@understudy/automation-core";
@@ -15,10 +15,12 @@ import {
   StatusBadge,
   TrackedValueCard,
 } from "@understudy/ui";
-import { MoreHorizontal, Pause, Play, ArrowLeft } from "lucide-react";
+import { MoreHorizontal, Pause, Play, ArrowLeft, Trash2 } from "lucide-react";
 import {
+  deleteFlow,
   getFlowDetail,
   pauseFlow,
+  resumeFlow,
   runFlowNow,
   saveFlowSchedule,
 } from "@/lib/services/flow-service";
@@ -27,6 +29,7 @@ import {
   setDemoScenario,
 } from "@/lib/services/automation-service";
 import { SUPPLIER_SCENARIOS } from "@/lib/demo/supplier";
+import { ConfirmDeleteDialog } from "@/components/app/confirm-delete-dialog";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -59,6 +62,10 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
   const [showTechnical, setShowTechnical] = useState(false);
   const [scenario, setScenario] = useState<ReplayScenario>("normal");
   const [showTaughtBanner, setShowTaughtBanner] = useState(justTaught);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -79,6 +86,14 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
 
   const pauseMutation = useMutation({
     mutationFn: () => pauseFlow(flowId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["flow", flowId] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+
+  const resumeMutation = useMutation({
+    mutationFn: () => resumeFlow(flowId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["flow", flowId] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
@@ -109,6 +124,30 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
   });
+
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteFlow(flowId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      router.replace("/dashboard");
+    },
+  });
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onPointer(event: PointerEvent) {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setMenuOpen(false);
+    }
+    window.addEventListener("pointerdown", onPointer);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
 
   const latestRun = data?.runs[0] ?? null;
 
@@ -184,41 +223,98 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
       ) : null}
 
       <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-display text-3xl tracking-tight text-ink md:text-4xl">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-3">
+            <h1
+              className="min-w-0 truncate font-display text-3xl tracking-tight text-ink md:text-4xl"
+              title={flow.name}
+            >
               {flow.name}
             </h1>
-            <StatusBadge status={flow.status} />
+            <StatusBadge className="shrink-0" status={flow.status} />
           </div>
           <p className="mt-1 text-sm text-ink-muted">{flow.domain}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            onClick={() => runNowMutation.mutate()}
-            disabled={
-              flow.status === "paused" || runNowMutation.isPending
-            }
-            title={`Demo scenario: ${scenario}`}
-          >
-            <Play className="size-3.5" aria-hidden />
-            {runNowMutation.isPending ? "Running…" : "Run now"}
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => pauseMutation.mutate()}
-            disabled={flow.status === "paused" || pauseMutation.isPending}
-          >
-            <Pause className="size-3.5" aria-hidden />
-            Pause
-          </Button>
-          <Button size="icon" variant="ghost" aria-label="More actions">
-            <MoreHorizontal className="size-4" />
-          </Button>
+          {flow.status === "paused" ? (
+            <Button
+              size="sm"
+              onClick={() => resumeMutation.mutate()}
+              disabled={resumeMutation.isPending}
+            >
+              <Play className="size-3.5" aria-hidden />
+              {resumeMutation.isPending ? "Resuming…" : "Resume"}
+            </Button>
+          ) : (
+            <>
+              <Button
+                size="sm"
+                onClick={() => runNowMutation.mutate()}
+                disabled={runNowMutation.isPending}
+                title={`Demo scenario: ${scenario}`}
+              >
+                <Play className="size-3.5" aria-hidden />
+                {runNowMutation.isPending ? "Running…" : "Run now"}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => pauseMutation.mutate()}
+                disabled={pauseMutation.isPending}
+              >
+                <Pause className="size-3.5" aria-hidden />
+                Pause
+              </Button>
+            </>
+          )}
+          <div className="relative" ref={menuRef}>
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label="More actions"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-controls={menuId}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <MoreHorizontal className="size-4" />
+            </Button>
+            {menuOpen ? (
+              <div
+                id={menuId}
+                role="menu"
+                className="absolute right-0 z-20 mt-1 min-w-44 rounded-xl border border-border bg-surface p-1 shadow-lg"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-status-quarantined hover:bg-status-quarantined-bg"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    deleteMutation.reset();
+                    setConfirmDelete(true);
+                  }}
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                  Delete check
+                </button>
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
+
+      {pauseMutation.isError || resumeMutation.isError ? (
+        <p className="mt-3 text-sm text-status-quarantined" role="alert">
+          {pauseMutation.isError
+            ? pauseMutation.error instanceof Error
+              ? pauseMutation.error.message
+              : "Could not pause this check."
+            : resumeMutation.error instanceof Error
+              ? resumeMutation.error.message
+              : "Could not resume this check."}
+        </p>
+      ) : null}
 
       <div
         className="mt-8 flex flex-wrap gap-1 border-b border-border pb-px"
@@ -396,28 +492,88 @@ export function FlowDetailView({ flowId }: { flowId: string }) {
                   : "Run failed"}
               </p>
             ) : null}
+
+            <div className="rounded-2xl border border-status-quarantined/20 bg-status-quarantined-bg/40 p-5">
+              <h3 className="text-sm font-medium text-ink">Delete this automation</h3>
+              <p className="mt-1 text-sm text-ink-muted">
+                Removes the recorded workflow, this check, and its run history.
+              </p>
+              <Button
+                className="mt-4"
+                size="sm"
+                variant="danger"
+                onClick={() => {
+                  deleteMutation.reset();
+                  setConfirmDelete(true);
+                }}
+              >
+                <Trash2 className="size-3.5" aria-hidden />
+                Delete automation
+              </Button>
+            </div>
           </div>
         ) : null}
 
         {tab === "settings" ? (
-          <div className="max-w-xl rounded-2xl border border-border bg-surface p-6">
-            <h2 className="font-display text-xl text-ink">Schedule</h2>
-            <p className="mt-1 text-sm text-ink-muted">
-              Demo scheduler stores intent only — Chrome alarms come later.
-            </p>
-            <SchedulePicker
-              className="mt-6"
-              value={flow.schedule}
-              onChange={(schedule) => scheduleMutation.mutate(schedule)}
-            />
-            {scheduleMutation.isSuccess ? (
-              <p className="mt-4 text-xs text-status-healthy" role="status">
-                Schedule saved
+          <div className="max-w-xl space-y-6">
+            <div className="rounded-2xl border border-border bg-surface p-6">
+              <h2 className="font-display text-xl text-ink">Schedule</h2>
+              <p className="mt-1 text-sm text-ink-muted">
+                Demo scheduler stores intent only — Chrome alarms come later.
               </p>
-            ) : null}
+              <SchedulePicker
+                className="mt-6"
+                value={flow.schedule}
+                onChange={(schedule) => scheduleMutation.mutate(schedule)}
+              />
+              {scheduleMutation.isSuccess ? (
+                <p className="mt-4 text-xs text-status-healthy" role="status">
+                  Schedule saved
+                </p>
+              ) : null}
+            </div>
+
+            <div className="rounded-2xl border border-status-quarantined/20 bg-surface p-6">
+              <h2 className="font-display text-xl text-ink">Delete check</h2>
+              <p className="mt-1 text-sm text-ink-muted">
+                Permanently remove “{flow.name}”, its automation, and all runs.
+              </p>
+              <Button
+                className="mt-5"
+                size="sm"
+                variant="danger"
+                onClick={() => {
+                  deleteMutation.reset();
+                  setConfirmDelete(true);
+                }}
+              >
+                <Trash2 className="size-3.5" aria-hidden />
+                Delete check
+              </Button>
+            </div>
           </div>
         ) : null}
       </div>
+
+      {confirmDelete ? (
+        <ConfirmDeleteDialog
+          title={`Delete “${flow.name}”?`}
+          description="This removes the check, its recorded automation, and run history. This cannot be undone."
+          confirmLabel="Delete check"
+          busy={deleteMutation.isPending}
+          error={
+            deleteMutation.isError
+              ? deleteMutation.error instanceof Error
+                ? deleteMutation.error.message
+                : "Could not delete this check."
+              : null
+          }
+          onCancel={() => {
+            if (!deleteMutation.isPending) setConfirmDelete(false);
+          }}
+          onConfirm={() => deleteMutation.mutate()}
+        />
+      ) : null}
     </div>
   );
 }

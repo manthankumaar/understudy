@@ -26,6 +26,7 @@ describe("flowFromTaughtSession", () => {
           summary: "Tracked “Stock” = 37",
           selectorHint: "span.js-stock",
           accessibleName: "Stock remaining",
+          nearbyLabel: "Stock remaining",
           timestamp: "2026-08-12T10:00:02.000Z",
         },
       ],
@@ -35,6 +36,7 @@ describe("flowFromTaughtSession", () => {
           rawText: "37",
           selectorHint: "span.js-stock",
           accessibleName: "Stock remaining",
+          nearbyLabel: "Stock remaining",
           timestamp: "2026-08-12T10:00:02.000Z",
         },
       ],
@@ -45,8 +47,10 @@ describe("flowFromTaughtSession", () => {
     expect(flow.trackedFields).toHaveLength(1);
     expect(flow.trackedFields[0]?.latestValue).toBe(37);
     expect(flow.trackedFields[0]?.type).toBe("number");
+    expect(flow.trackedFields[0]?.contract.max).toBe(500);
     expect(flow.steps).toHaveLength(3);
     expect(flow.steps[2]?.summary).toBe("Extracted “Stock”");
+    expect(flow.steps[2]?.technical?.nearbyLabel).toBe("Stock remaining");
     expect(flow.lastChangeSummary).toContain("Taught");
   });
 });

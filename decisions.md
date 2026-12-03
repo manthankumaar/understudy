@@ -378,7 +378,7 @@ Live canary fleet across customer sites.
 ## Decision 020: npm workspaces with domain separation
 
 **Decision:**
-Use npm workspaces with `apps/web`, future `apps/extension`, and `packages/{domain,shared,ui,automation-core}`. Prefer npm over pnpm for this take-home to minimize toolchain friction on evaluator machines.
+Use npm workspaces with `frontend/`, `backend/`, `extension/`, and `packages/{domain,shared,ui,automation-core}`. Prefer npm over pnpm for this take-home to minimize toolchain friction on evaluator machines.
 
 **Alternatives:**
 - pnpm / yarn workspaces
@@ -419,7 +419,7 @@ Dark mode as a priority; marketing 3D assets.
 ## Decision 022: Vite MV3 extension shell (not Plasmo)
 
 **Decision:**
-Scaffold `apps/extension` with Vite + React + TypeScript and a small multi-entry build script (popup SPA, background ES module, content IIFE). Skip Plasmo for v0.
+Scaffold `extension/` with Vite + React + TypeScript and a small multi-entry build script (popup SPA, background ES module, content IIFE). Skip Plasmo for v0.
 
 **Alternatives:**
 - Plasmo framework
@@ -445,7 +445,7 @@ Implement `@understudy/automation-core` with `AutomationEngine` + `BrowserDriver
 **Alternatives:**
 - Hardcode run fixtures only in the UI
 - Jump straight to a live Chrome extension driver
-- Put replay logic inside `apps/web`
+- Put replay logic inside `frontend/`
 
 **Reasoning:**
 The take-home needs explainable healthy / recovered / quarantined runs without a production browser automation stack. Interfaces keep the extension swap cheap; domain `validateContract` stays the single refusal gate.
@@ -503,7 +503,7 @@ Live Chrome driver, alarm scheduler, LLM recovery for this milestone.
 ## Decision 023: Express API owns auth and data access
 
 **Decision:**
-Introduce `apps/api` (Express + Node + TypeScript). Auth is email/password with httpOnly session cookies (`express-session` + `connect-pg-simple`) and bcrypt password hashes on `profiles`. Flows/runs/seed/onboarding are Express routes. Next.js talks to the API through a same-origin `/backend/*` rewrite so the Chrome extension can reuse cookies. Direct Postgres via `DATABASE_URL` (local Docker by default; optional Supabase connection string). Remove `@supabase/ssr` / `@supabase/supabase-js` from the web app. Google OAuth deferred.
+Introduce `backend/` (Express + Node + TypeScript). Auth is email/password with httpOnly session cookies (`express-session` + `connect-pg-simple`) and bcrypt password hashes on `profiles`. Flows/runs/seed/onboarding are Express routes. Next.js talks to the API through a same-origin `/backend/*` rewrite so the Chrome extension can reuse cookies. Direct Postgres via `DATABASE_URL` (local Docker by default; optional Supabase connection string). Remove `@supabase/ssr` / `@supabase/supabase-js` from the frontend. Google OAuth deferred.
 
 **Alternatives:**
 - Keep Supabase Auth + only move data APIs to Express
@@ -517,3 +517,23 @@ Operators must run Postgres + API + web. Password reset and Google OAuth need fo
 
 **Cut:**
 Google OAuth, transactional email, dropping physical Postgres hosting options.
+
+---
+
+## Decision 024: Top-level frontend / backend services
+
+**Decision:**
+Restructure the monorepo so product surfaces are top-level services: `frontend/` (Next.js, `@understudy/frontend`), `backend/` (Express, `@understudy/backend`), plus `extension/` and shared `packages/*`. Root `package.json` remains the workspace orchestrator; each service keeps its own `package.json` and can be developed, typed, and deployed independently.
+
+**Alternatives:**
+- Keep `apps/web` + `apps/api` nesting
+- Separate git repos for frontend and backend
+
+**Reasoning:**
+Matches common real-world monorepo layout (sibling frontend/backend services, shared packages) and makes the API an obvious standalone process rather than a nested app.
+
+**Tradeoffs:**
+Historical docs referred to `apps/*`; paths and workspace names must be updated together.
+
+**Cut:**
+Splitting into multiple remotes for v0.

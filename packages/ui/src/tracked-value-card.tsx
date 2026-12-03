@@ -24,9 +24,11 @@ export function TrackedValueCard({ field, className }: TrackedValueCardProps) {
           : undefined
       }
     >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium text-ink">{field.name}</p>
+      <div className="flex min-w-0 items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium text-ink" title={field.name}>
+            {field.name}
+          </p>
           <p
             className={cn(
               "mt-1 font-display text-2xl tracking-tight",

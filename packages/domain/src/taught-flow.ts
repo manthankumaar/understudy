@@ -18,6 +18,7 @@ export interface TaughtSessionInput {
     url?: string;
     selectorHint?: string;
     accessibleName?: string;
+    nearbyLabel?: string;
     timestamp: string;
   }>;
   values: Array<{
@@ -25,6 +26,7 @@ export interface TaughtSessionInput {
     rawText: string;
     selectorHint?: string;
     accessibleName?: string;
+    nearbyLabel?: string;
     timestamp: string;
   }>;
 }
@@ -63,17 +65,21 @@ function parseValue(raw: string, type: ValueType): string | number | null {
   return raw;
 }
 
-function defaultContract(type: ValueType): ExtractionContract {
-  if (type === "number") {
-    return { type, nullable: false, min: 0, max: 500, mappings: {} };
-  }
-  if (type === "currency") {
+function defaultContract(
+  type: ValueType,
+  parsed: string | number | null,
+): ExtractionContract {
+  if (type === "number" || type === "currency") {
+    const n = typeof parsed === "number" ? parsed : 0;
+    const floor = type === "currency" ? 1_000_000 : 500;
+    const max = Math.max(floor, Math.ceil(Math.abs(n) * 10) || floor);
+    const min = n < 0 ? Math.min(0, Math.floor(n * 10)) : 0;
     return {
       type,
       nullable: false,
-      min: 0,
-      max: 1_000_000,
-      currencyCode: "INR",
+      min,
+      max,
+      ...(type === "currency" ? { currencyCode: "INR" as const } : {}),
       mappings: {},
     };
   }
@@ -108,7 +114,7 @@ export function flowFromTaughtSession(input: TaughtSessionInput): Flow {
       updatedAt: value.timestamp || now,
       expectedCadence: "daily",
       status: "healthy",
-      contract: defaultContract(type),
+      contract: defaultContract(type, parsed),
     };
   });
 
@@ -129,6 +135,7 @@ export function flowFromTaughtSession(input: TaughtSessionInput): Flow {
         selectorHint: step.selectorHint,
         url: step.url,
         accessibleName: step.accessibleName ?? matchedValue?.accessibleName,
+        nearbyLabel: step.nearbyLabel ?? matchedValue?.nearbyLabel,
       },
     };
   });

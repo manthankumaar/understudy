@@ -2,14 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Flow, FlowStatus } from "@understudy/domain";
 import { greetingForHour } from "@understudy/shared";
 import { EmptyState, FlowCard, MetricCard, StatusBadge } from "@understudy/ui";
 import { Binoculars } from "lucide-react";
 import { useAuth } from "@/lib/auth/auth-context";
 import { getDashboardData } from "@/lib/services/dashboard-service";
+import { deleteFlow, resumeFlow } from "@/lib/services/flow-service";
 import { TeachCheckButton } from "@/components/app/teach-check-button";
+import { ConfirmDeleteDialog } from "@/components/app/confirm-delete-dialog";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -56,10 +58,27 @@ function DashboardSkeleton() {
 export function DashboardView() {
   const { user } = useAuth();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [filter, setFilter] = useState<FilterKey>("all");
+  const [pendingDelete, setPendingDelete] = useState<Flow | null>(null);
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["dashboard"],
     queryFn: getDashboardData,
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (flowId: string) => deleteFlow(flowId),
+    onSuccess: () => {
+      setPendingDelete(null);
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+
+  const resumeMutation = useMutation({
+    mutationFn: (flowId: string) => resumeFlow(flowId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
   });
 
   const filtered = useMemo(
@@ -157,7 +176,15 @@ export function DashboardView() {
                 flow={flow}
                 href={`/flows/${flow.id}`}
                 onRunNow={() => {
+                  if (flow.status === "paused") {
+                    resumeMutation.mutate(flow.id);
+                    return;
+                  }
                   router.push(`/flows/${flow.id}`);
+                }}
+                onDelete={() => {
+                  deleteMutation.reset();
+                  setPendingDelete(flow);
                 }}
               />
             ))}
@@ -186,6 +213,26 @@ export function DashboardView() {
           ))}
         </div>
       </section>
+
+      {pendingDelete ? (
+        <ConfirmDeleteDialog
+          title={`Delete “${pendingDelete.name}”?`}
+          description="This removes the check, its recorded automation, and run history. This cannot be undone."
+          confirmLabel="Delete check"
+          busy={deleteMutation.isPending}
+          error={
+            deleteMutation.isError
+              ? deleteMutation.error instanceof Error
+                ? deleteMutation.error.message
+                : "Could not delete this check."
+              : null
+          }
+          onCancel={() => {
+            if (!deleteMutation.isPending) setPendingDelete(null);
+          }}
+          onConfirm={() => deleteMutation.mutate(pendingDelete.id)}
+        />
+      ) : null}
     </div>
   );
 }

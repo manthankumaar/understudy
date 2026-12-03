@@ -11,6 +11,7 @@ export interface FlowRepository {
   save(flow: Flow): Promise<Flow>;
   delete(id: string): Promise<void>;
   pause(id: string): Promise<Flow>;
+  resume(id: string): Promise<Flow>;
 }
 
 export interface RunRepository {
@@ -54,6 +55,8 @@ export interface AuthService {
   signInWithGoogle(redirectTo?: string): Promise<void>;
   requestPasswordReset(email: string): Promise<void>;
   updatePassword(password: string): Promise<void>;
+  resendVerification(email: string): Promise<void>;
+  verifyEmail(token: string): Promise<UserProfile>;
   continueWithDemo(): Promise<UserProfile>;
   getSession(): Promise<UserProfile | null>;
 }

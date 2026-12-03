@@ -10,11 +10,19 @@ import {
   type RecordedStepDraft,
   type RecordedValueDraft,
   type RecordingSessionState,
+  type ReplayLocator,
 } from "../shared/messages";
 import { API_ORIGIN, WEB_APP_ORIGIN } from "../shared/env";
 
 const STORAGE_KEY = "understudy.recordingSession";
 const FLOWS_API = `${API_ORIGIN}/flows`;
+
+let replayTabId: number | null = null;
+let replayTabOwned = false;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 async function loadState(): Promise<RecordingSessionState> {
   const result = await chrome.storage.session.get(STORAGE_KEY);
@@ -231,7 +239,7 @@ function waitForTabComplete(tabId: number): Promise<void> {
     const timeout = setTimeout(() => {
       chrome.tabs.onUpdated.removeListener(listener);
       reject(new Error("Tab load timeout"));
-    }, 15000);
+    }, 20000);
 
     function listener(
       updatedTabId: number,
@@ -254,6 +262,92 @@ function waitForTabComplete(tabId: number): Promise<void> {
       chrome.tabs.onUpdated.addListener(listener);
     }, reject);
   });
+}
+
+async function waitForTabLoad(tabId: number): Promise<void> {
+  let sawLoading = false;
+  for (let i = 0; i < 80; i += 1) {
+    const tab = await chrome.tabs.get(tabId);
+    if (tab.status === "loading") sawLoading = true;
+    if (tab.status === "complete" && (sawLoading || i > 3)) return;
+    await sleep(250);
+  }
+  throw new Error("Timed out waiting for the page to load.");
+}
+
+async function replayNavigate(url: string): Promise<{ ok: true }> {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error("This check has no valid page URL to replay.");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Can only replay http(s) pages.");
+  }
+
+  const refreshFeed = parsed.hostname.includes("youtube.com");
+  const existing =
+    replayTabId != null
+      ? await chrome.tabs.get(replayTabId).catch(() => undefined)
+      : undefined;
+
+  let tabId = existing?.id ?? null;
+  if (tabId == null) {
+    const created = await chrome.tabs.create({ url, active: true });
+    if (!created.id) throw new Error("Could not open a tab to replay this check.");
+    tabId = created.id;
+    replayTabOwned = true;
+    await waitForTabLoad(tabId);
+  } else {
+    await chrome.tabs.update(tabId, { url, active: true });
+    await waitForTabLoad(tabId);
+    if (refreshFeed) {
+      await chrome.tabs.reload(tabId);
+      await waitForTabLoad(tabId);
+    }
+  }
+
+  replayTabId = tabId;
+  await sleep(refreshFeed ? 2500 : 600);
+  return { ok: true };
+}
+
+async function replayFinish(): Promise<{ ok: true }> {
+  const tabId = replayTabId;
+  const owned = replayTabOwned;
+  replayTabId = null;
+  replayTabOwned = false;
+  if (owned && tabId != null) {
+    await sleep(600);
+    await chrome.tabs.remove(tabId).catch(() => undefined);
+  }
+  return { ok: true };
+}
+
+async function sendReplayToTab(
+  type: "REPLAY_CLICK" | "REPLAY_EXTRACT",
+  locator: ReplayLocator,
+): Promise<unknown> {
+  if (replayTabId == null) {
+    throw new Error("Open the page first — nothing is being replayed yet.");
+  }
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    try {
+      return await chrome.tabs.sendMessage(replayTabId, {
+        type,
+        payload: locator,
+      } satisfies ExtensionMessage);
+    } catch (error) {
+      lastError = error;
+      await sleep(400);
+    }
+  }
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Could not reach the live page. Reload the Understudy extension and try again.");
 }
 
 async function postFlowToApi(
@@ -323,6 +417,7 @@ async function appendValue(value: RecordedValueDraft): Promise<RecordingSessionS
         summary: `Tracked “${value.name}” = ${value.rawText}`,
         selectorHint: value.selectorHint,
         accessibleName: value.accessibleName,
+        nearbyLabel: value.nearbyLabel,
         timestamp: value.timestamp,
       },
     ],
@@ -352,8 +447,17 @@ function safeHost(url: string): string {
 }
 
 function deriveFlowName(title: string | undefined, url: string): string {
-  if (title?.trim()) return `${title.trim()} lookup`;
-  return `${safeHost(url)} lookup`;
+  const host = safeHost(url);
+  const raw = title?.trim();
+  if (!raw) return `${host} lookup`;
+  const first =
+    raw.split(/\s+[|\-–—:]\s+/)[0]?.trim() ||
+    raw.split(":")[0]?.trim() ||
+    raw;
+  const clipped =
+    first.length > 42 ? `${first.slice(0, 39).trimEnd()}…` : first;
+  if (/lookup$/i.test(clipped)) return clipped;
+  return `${clipped} lookup`;
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -402,6 +506,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         case "RECORD_VALUE":
           sendResponse(await appendValue(message.payload));
           break;
+        case "REPLAY_NAVIGATE":
+          sendResponse(await replayNavigate(message.payload.url));
+          break;
+        case "REPLAY_CLICK":
+          sendResponse(await sendReplayToTab("REPLAY_CLICK", message.payload));
+          break;
+        case "REPLAY_EXTRACT":
+          sendResponse(await sendReplayToTab("REPLAY_EXTRACT", message.payload));
+          break;
+        case "REPLAY_FINISH":
+          sendResponse(await replayFinish());
+          break;
         default:
           sendResponse(await loadState());
       }
@@ -416,6 +532,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  if (replayTabId === tabId) {
+    replayTabId = null;
+    replayTabOwned = false;
+  }
   void (async () => {
     const state = await loadState();
     if (state.tabId === tabId && state.mode !== "idle") {

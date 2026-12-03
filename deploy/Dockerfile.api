@@ -1,0 +1,33 @@
+# Build from repo root:
+#   docker build -f deploy/Dockerfile.api .
+FROM node:20-alpine AS build
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+COPY frontend/package.json frontend/
+COPY backend/package.json backend/
+COPY extension/package.json extension/
+COPY packages/domain/package.json packages/domain/
+COPY packages/shared/package.json packages/shared/
+COPY packages/ui/package.json packages/ui/
+COPY packages/automation-core/package.json packages/automation-core/
+
+RUN npm ci
+
+COPY backend ./backend
+COPY packages/domain ./packages/domain
+
+RUN npm run build -w @understudy/backend
+
+FROM node:20-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT=4000
+
+COPY --from=build /app/package.json /app/package-lock.json ./
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/backend ./backend
+COPY --from=build /app/packages/domain ./packages/domain
+
+EXPOSE 4000
+CMD ["node", "backend/dist/index.js"]

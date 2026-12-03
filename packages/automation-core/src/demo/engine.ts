@@ -37,7 +37,7 @@ function locatorFromStep(step: PlainLanguageStep): TargetLocator {
   return {
     selectorHint: step.technical?.selectorHint,
     accessibleName: step.technical?.accessibleName ?? fromSummary,
-    nearbyLabel: fromSummary,
+    nearbyLabel: step.technical?.nearbyLabel ?? fromSummary,
     url: step.technical?.url,
     summaryHint: step.summary,
   };
@@ -100,67 +100,75 @@ export class DemoAutomationEngine implements AutomationEngine {
     const usedFieldIds = new Set<string>();
     let aborted = false;
 
-    for (const step of [...flow.steps].sort((a, b) => a.order - b.order)) {
-      input.onProgress?.({ type: "step_started", step });
-      const stepStarted = new Date().toISOString();
-      // Short think-time so the running step is visible before completion.
-      if (!input.instant) await sleep(280);
+    try {
+      for (const step of [...flow.steps].sort((a, b) => a.order - b.order)) {
+        input.onProgress?.({ type: "step_started", step });
+        const stepStarted = new Date().toISOString();
+        // Short think-time so the running step is visible before completion.
+        if (!input.instant) await sleep(280);
 
-      const outcome = await this.runStep(step, flow, driver, usedFieldIds, results);
-      const stepCompleted = new Date().toISOString();
-      const runStep = buildRunStep(step, outcome, {
-        startedAt: stepStarted,
-        completedAt: stepCompleted,
+        const outcome = await this.runStep(step, flow, driver, usedFieldIds, results);
+        const stepCompleted = new Date().toISOString();
+        const runStep = buildRunStep(step, outcome, {
+          startedAt: stepStarted,
+          completedAt: stepCompleted,
+        });
+        runSteps.push(runStep);
+        input.onProgress?.({ type: "step_completed", step: runStep });
+
+        if (outcome.extracted) {
+          results.push(outcome.extracted);
+          usedFieldIds.add(outcome.extracted.fieldId);
+          input.onProgress?.({
+            type: "field_extracted",
+            result: outcome.extracted,
+          });
+        }
+
+        if (outcome.status === "failed" && step.kind !== "extract") {
+          aborted = true;
+          break;
+        }
+
+        // Pace between steps so timestamps advance in the live timeline.
+        if (!input.instant && !aborted) await sleep(420);
+      }
+
+      // Only backfill missing extracts when the path completed.
+      if (!aborted) {
+        for (const field of flow.trackedFields) {
+          if (usedFieldIds.has(field.id)) continue;
+          const { raw, find } = await driver.extractText({
+            accessibleName: field.name,
+            nearbyLabel: field.name,
+            expectedType: field.type,
+            selectorHint: `js-${field.id}`,
+          });
+          const extracted = extractTrackedField({ field, raw, find });
+          results.push(extracted);
+          usedFieldIds.add(field.id);
+          input.onProgress?.({ type: "field_extracted", result: extracted });
+        }
+      }
+
+      const completedAt = new Date().toISOString();
+      const run = assembleRun({
+        runId,
+        flow,
+        startedAt,
+        completedAt,
+        steps: runSteps,
+        results,
       });
-      runSteps.push(runStep);
-      input.onProgress?.({ type: "step_completed", step: runStep });
-
-      if (outcome.extracted) {
-        results.push(outcome.extracted);
-        usedFieldIds.add(outcome.extracted.fieldId);
-        input.onProgress?.({
-          type: "field_extracted",
-          result: outcome.extracted,
-        });
-      }
-
-      if (outcome.status === "failed" && step.kind !== "extract") {
-        aborted = true;
-        break;
-      }
-
-      // Pace between steps so timestamps advance in the live timeline.
-      if (!input.instant && !aborted) await sleep(420);
-    }
-
-    // Only backfill missing extracts when the path completed.
-    if (!aborted) {
-      for (const field of flow.trackedFields) {
-        if (usedFieldIds.has(field.id)) continue;
-        const { raw, find } = await driver.extractText({
-          accessibleName: field.name,
-          nearbyLabel: field.name,
-          expectedType: field.type,
-          selectorHint: `js-${field.id}`,
-        });
-        const extracted = extractTrackedField({ field, raw, find });
-        results.push(extracted);
-        usedFieldIds.add(field.id);
-        input.onProgress?.({ type: "field_extracted", result: extracted });
+      input.onProgress?.({ type: "run_completed", run });
+      return run;
+    } finally {
+      try {
+        await driver.dispose?.();
+      } catch {
+        // Live tab cleanup must not hide the run result.
       }
     }
-
-    const completedAt = new Date().toISOString();
-    const run = assembleRun({
-      runId,
-      flow,
-      startedAt,
-      completedAt,
-      steps: runSteps,
-      results,
-    });
-    input.onProgress?.({ type: "run_completed", run });
-    return run;
   }
 
   private async runStep(
@@ -208,14 +216,22 @@ export class DemoAutomationEngine implements AutomationEngine {
       return { status: "skipped", detail: "No remaining tracked field" };
     }
 
+    const extractOccurrence = flow.steps.filter(
+      (candidate) => candidate.kind === "extract" && candidate.order < step.order,
+    ).length;
+
     const locator: TargetLocator = {
       ...locatorFromStep(step),
-      accessibleName: field.name,
       nearbyLabel: field.name,
       expectedType: field.type,
       selectorHint:
         step.technical?.selectorHint ?? guessSelectorForField(flow, field),
+      occurrence: extractOccurrence,
     };
+    if (isSupplierLikeFlow(flow)) {
+      locator.accessibleName = field.name;
+      locator.nearbyLabel = field.name;
+    }
 
     // Invoice flow: recorded selector intentionally stale to demo recovery
     if (flow.id === "flow_invoice_balance") {
@@ -228,7 +244,9 @@ export class DemoAutomationEngine implements AutomationEngine {
     if (extracted.status === "quarantined" || extracted.status === "failed") {
       return {
         status: "failed",
-        detail: extracted.violation?.message ?? "Extraction failed",
+        detail: extracted.violation
+          ? `${extracted.violation.message}`
+          : "Extraction failed",
         extracted,
       };
     }

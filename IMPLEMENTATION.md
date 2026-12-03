@@ -9,9 +9,9 @@ Package manager: **npm workspaces** (not pnpm).
 
 ```
 understudy/
-  apps/
-    web/                 # Next.js App Router — marketing + authenticated product
-    extension/           # Chrome MV3 extension (Vite + React)
+  frontend/              # Next.js App Router — marketing + authenticated product
+  backend/               # Express API — auth, flows, runs, onboarding
+  extension/             # Chrome MV3 extension (Vite + React)
   packages/
     domain/              # Domain models, contract validation, service interfaces
     shared/              # Shared constants, formatting helpers
@@ -19,7 +19,6 @@ understudy/
     automation-core/     # AutomationEngine + DemoAutomationEngine
   mocks/                 # Fixtures for flows, runs, eval scenarios
   evals/                 # Reliability suite fixtures (later)
-  public/                # Shared static assets if needed
   decisions.md
   README.md
   IMPLEMENTATION.md
@@ -70,12 +69,13 @@ understudy/
 
 - [x] Extension shell + recording UX (popup, bar, outline, click/value capture)
 - [x] Demo replay engine wiring (`@understudy/automation-core`, Run now)
-- [x] Persist taught flows from extension → web app (Supabase via `/api/flows`)
-- [x] Supabase Postgres flows/runs + RLS + per-user seed
-- [x] Real Supabase auth only (no demo-workspace bypass)
+- [x] Persist taught flows from extension → web app (Express `/flows`)
+- [x] Postgres flows/runs + per-user seed
+- [x] Express session auth (no demo-workspace bypass in production path)
 - [x] SaaS first-run onboarding (gated until `profiles.onboarded`)
 - [x] Marketing product journey showcase (`#journey`)
-- [x] Express API (`apps/api`) owns auth + flows/runs (no Supabase JS in web)
+- [x] Express API (`backend/`) owns auth + flows/runs
+- [x] Split services: `frontend/` + `backend/` as separate workspace packages
 - [x] Verify / replay before save (`/flows/[id]/verify`)
 - [x] Reliability page (`/reliability` + eval harness)
 - [x] Settings page (scenario + extension tips)
