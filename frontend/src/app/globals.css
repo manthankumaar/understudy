@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f5f7f8;
+  --foreground: #14181b;
+  --surface: #ffffff;
+  --surface-muted: #eef1f3;
+  --border: #dce2e6;
+  --ink: #14181b;
+  --ink-muted: #5b6770;
+  --ink-subtle: #8a969e;
+  --accent: #0f6b5c;
+  --accent-foreground: #f4fbf9;
+  --accent-soft: #e5f3ef;
+  --ring: #0f6b5c;
+
+  --status-healthy: #1f7a4d;
+  --status-healthy-bg: #e8f6ee;
+  --status-recovered: #2f6f8f;
+  --status-recovered-bg: #e7f3f8;
+  --status-attention: #9a6b12;
+  --status-attention-bg: #f8f0dc;
+  --status-quarantined: #9b3d3d;
+  --status-quarantined-bg: #f8e8e8;
+  --status-stale: #6b7280;
+  --status-stale-bg: #eef0f2;
+  --status-paused: #4b5563;
+  --status-paused-bg: #eceff2;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-soft: var(--accent-soft);
+  --color-ring: var(--ring);
+
+  --color-status-healthy: var(--status-healthy);
+  --color-status-healthy-bg: var(--status-healthy-bg);
+  --color-status-recovered: var(--status-recovered);
+  --color-status-recovered-bg: var(--status-recovered-bg);
+  --color-status-attention: var(--status-attention);
+  --color-status-attention-bg: var(--status-attention-bg);
+  --color-status-quarantined: var(--status-quarantined);
+  --color-status-quarantined-bg: var(--status-quarantined-bg);
+  --color-status-stale: var(--status-stale);
+  --color-status-stale-bg: var(--status-stale-bg);
+  --color-status-paused: var(--status-paused);
+  --color-status-paused-bg: var(--status-paused-bg);
+
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
+  --font-mono: var(--font-mono);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-ink antialiased;
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(15, 107, 92, 0.07), transparent),
+      linear-gradient(180deg, #f5f7f8 0%, #f3f5f6 100%);
+    min-height: 100vh;
+  }
+
+  .font-display {
+    font-family: var(--font-display), ui-serif, Georgia, serif;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-accent/40 ring-offset-2 ring-offset-background;
+  }
+}

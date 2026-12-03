@@ -1,0 +1,37 @@
+{
+  "name": "@understudy/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "dotenv -c -- tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json --noEmit && esbuild src/index.ts --bundle --platform=node --format=esm --outfile=dist/index.js --external:express --external:express-session --external:cors --external:pg --external:bcryptjs --external:dotenv --external:zod --external:connect-pg-simple",
+    "start": "node dist/index.js",
+    "db:migrate": "tsx src/migrate.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@understudy/domain": "*",
+    "bcryptjs": "^3.0.2",
+    "connect-pg-simple": "^10.0.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.6.1",
+    "express": "^5.1.0",
+    "express-session": "^1.18.2",
+    "pg": "^8.16.3",
+    "tsx": "^4.20.4",
+    "zod": "^4.0.17"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/connect-pg-simple": "^7.0.3",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.3",
+    "@types/express-session": "^1.18.2",
+    "@types/node": "^20",
+    "@types/pg": "^8.15.5",
+    "dotenv-cli": "^11.0.0",
+    "esbuild": "^0.25.12",
+    "typescript": "^5.9.2"
+  }
+}
